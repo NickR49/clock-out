@@ -461,4 +461,4 @@ function showEnd() { const m = G.m; $('endTitle').textContent = m.win < 0 ? 'A d
 loading('Calling the crew'); await loadPeople();
 setCrew(); show('home'); if (!canPlayOnline() || /claude/.test(location.hostname + document.referrer)) { $('hostBtn').disabled = true; $('msg').textContent = 'Online matches do not work on this page, only practice does.'; }
 document.fonts?.load('40px "Passion One"').catch(() => {}); loading(null); frame();
-if (location.hostname === 'localhost') Object.assign(globalThis, { dev: { post, makeGun, Body, viewArms, menuEnv, get G() { return G; }, W, S, cam, R, scam, keys, mouse, enter, spawnMe, tick, World, MAPS, THREE, openWeapons, drawWeapons, show, fire, emit, lock, leave, PLAYER } });
+if (location.hostname === 'localhost') Object.assign(globalThis, { dev: { post, vcam, frame: dt => { camera(dt); viewmodel(dt); draw(dt); }, makeGun, Body, viewArms, menuEnv, get G() { return G; }, W, S, cam, R, scam, keys, mouse, enter, spawnMe, tick, World, MAPS, THREE, openWeapons, drawWeapons, show, fire, emit, lock, leave, PLAYER } });

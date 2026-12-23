@@ -4,7 +4,7 @@ import { U, blank3, lit, texSet, loadImage, unpackFile, stream, spreadOut } from
 
 /** How each place is lit while playing. sun must match the numbers the light map was baked with. */
 export const LOOKS_LIKE = {
-  factory: { sun: [6.6, 4.75, 2.95], dir: [.55, 1, .35], sky: 1.5, exposure: .74, wet: 1, mirror: 0, shaft: [1, .74, .46], shaftK: .014, haze: 0xc8a888, hazeK: .0022, indoor: 0, fill: 1.4, env: [[0, 3, 0], [20, 3, 0], [-20, 3, 0], [36, 2, 0], [-36, 2, 0]] },
+  factory: { sun: [6.6, 4.75, 2.95], dir: [.55, 1, .35], sky: 1.5, exposure: .82, wet: 1, mirror: 0, shaft: [1, .74, .46], shaftK: .014, haze: 0xc8a888, hazeK: .0022, indoor: 0, fill: 1.4, env: [[0, 3, 0], [20, 3, 0], [-20, 3, 0], [36, 2, 0], [-36, 2, 0]] },
 };
 const V = (...a) => new THREE.Vector3(...a);
 
@@ -62,7 +62,7 @@ export class Stage {
     this.envs = look.env.map(p => { cc.position.set(...p); cc.update(R, scene); const e = pm.fromCubemap(cube.texture); this.trash.push(e); return { p: V(...p), t: e.texture, k: 1 / Math.max(.05, this.level(V(...p))) }; });
     cube.dispose(); pm.dispose(); R.toneMapping = tm; U.mirY.value = wet; if (this.disc) this.disc.visible = true; U.envK.value = 1 / (this.level(V(...look.env[0])) || 1);
     const own = new Map(); // parts of the building use the photograph taken nearest to them
-    for (const m of this.meshes) { m.castShadow = false; if (m.userData.set === 'glow') continue; const c = m.geometry.boundingSphere.center, e = this.near(c), key = m.userData.set + this.envs.indexOf(e); if (!own.has(key)) { const q = m.material.clone(); q.onBeforeCompile = m.material.onBeforeCompile; q.customProgramCacheKey = m.material.customProgramCacheKey; q.envMap = e.t; own.set(key, q); } m.material = own.get(key); }
+    for (const m of this.meshes) { m.castShadow = false; if (m.userData.set === 'glow') continue; const c = m.geometry.boundingSphere.center, e = this.near(c), key = m.userData.set + this.envs.indexOf(e); if (!own.has(key)) { const q = m.material.clone(); q.defines = { ...m.material.defines }; q.onBeforeCompile = m.material.onBeforeCompile; q.customProgramCacheKey = m.material.customProgramCacheKey; q.envMap = e.t; own.set(key, q); } m.material = own.get(key); }
     scene.environment = this.envs[0].t;
   }
   near(p) { let b = null, d = 1e9; for (const e of this.envs) { const q = e.p.distanceToSquared(p); if (q < d) { d = q; b = e; } } return b; }

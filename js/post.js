@@ -52,7 +52,7 @@ class Grade extends Effect {
         const mat3 a = mat3(.842479062253094, .0423282422610123, .0423756549057051, .0784335999999992, .878468636469772, .0784336, .0792237451477643, .0791661274605434, .879142973793104);
         c = clamp((log2(max(a * c, 1e-10)) + 12.47393) / 16.5, 0., 1.); vec3 x2 = c * c, x4 = x2 * x2;
         c = 15.5 * x4 * x2 - 40.14 * x4 * c + 31.96 * x4 - 6.868 * x2 * c + .4298 * x2 + .1191 * c - .00232;
-        float l = dot(c, vec3(.2126, .7152, .0722)); c = pow(max(c, 0.), vec3(1.38)); c = l + (c - l) * 1.2;
+        float l = dot(c, vec3(.2126, .7152, .0722)); c = pow(max(c, 0.), vec3(1.3)); c = l + (c - l) * 1.2;
         const mat3 b = mat3(1.19687900512017, -.0528968517574562, -.0529716355144438, -.0980208811401368, 1.15190312990417, -.0980434501171241, -.0990297440797205, -.0989611768448433, 1.15107367264116);
         return pow(max(b * c, 0.), vec3(2.2));
       }
@@ -83,7 +83,7 @@ export class Post {
   render(scene, cam, { stage = null, lens = null, dt = .016, exposure = 1, hurt = 0 } = {}) {
     const c = this.composer; c.setMainScene(scene); c.setMainCamera(cam); this.hands.world = lens ? scene : null; this.hands.lens = lens; if (this.shafts) { this.shafts.stage = stage; this.shafts.cam = cam; this.shafts.enabled = !!stage?.look.shaftK; }
     if (this.ao) this.ao.enabled = true;
-    let want = exposure; if (stage) want = stage.look.exposure * Math.min(1.9, Math.max(.7, (2.4 / Math.max(.2, stage.level(cam.position))) ** .32)); this.eye += (want - this.eye) * Math.min(1, dt * 2.2);
+    let want = exposure; if (stage) want = stage.look.exposure * Math.min(1.9, Math.max(.7, (2.4 / Math.max(.2, stage.level(cam.position))) ** .32)); if (this.fresh) { this.eye = want; this.fresh = false; } this.eye += (want - this.eye) * Math.min(1, dt * 2.2);
     this.grade.uniforms.get('exposure').value = stage ? this.eye : exposure; this.grade.uniforms.get('hurt').value = hurt; c.render(dt);
   }
 }
