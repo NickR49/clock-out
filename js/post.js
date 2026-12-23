@@ -52,14 +52,14 @@ class Grade extends Effect {
         const mat3 a = mat3(.842479062253094, .0423282422610123, .0423756549057051, .0784335999999992, .878468636469772, .0784336, .0792237451477643, .0791661274605434, .879142973793104);
         c = clamp((log2(max(a * c, 1e-10)) + 12.47393) / 16.5, 0., 1.); vec3 x2 = c * c, x4 = x2 * x2;
         c = 15.5 * x4 * x2 - 40.14 * x4 * c + 31.96 * x4 - 6.868 * x2 * c + .4298 * x2 + .1191 * c - .00232;
-        float l = dot(c, vec3(.2126, .7152, .0722)); c = pow(max(c, 0.), vec3(1.38)); c = l + (c - l) * 1.36;
+        float l = dot(c, vec3(.2126, .7152, .0722)); c = pow(max(c, 0.), vec3(1.38)); c = l + (c - l) * 1.2;
         const mat3 b = mat3(1.19687900512017, -.0528968517574562, -.0529716355144438, -.0980208811401368, 1.15190312990417, -.0980434501171241, -.0990297440797205, -.0989611768448433, 1.15107367264116);
         return pow(max(b * c, 0.), vec3(2.2));
       }
       void mainImage(const in vec4 i, const in vec2 uv, out vec4 o) {
         vec2 q = uv - .5; float v = dot(q, q); vec3 c = i.rgb * exposure * (1. - v * .55);
         c = agx(c); c = pow(max(c * gain + lift * (1. - c), 0.), vec3(1.)); c = mix(c, vec3(.55, .02, .01), hurt * smoothstep(.12, .5, v));
-        c += (fract(sin(dot(uv * 917. + seed, vec2(12.9898, 78.233))) * 43758.5453) - .5) * .007; o = vec4(max(c, 0.), i.a);
+        c += (fract(sin(dot(uv * 917. + seed, vec2(12.9898, 78.233))) * 43758.5453) - .5) * .05 * sqrt(max(c, 0.) * .05 + .0002); o = vec4(max(c, 0.), i.a);
       }`, { uniforms: new Map([['exposure', new THREE.Uniform(1)], ['hurt', new THREE.Uniform(0)], ['seed', new THREE.Uniform(0)], ['lift', new THREE.Uniform(new THREE.Vector3(.004, .006, .01))], ['gain', new THREE.Uniform(new THREE.Vector3(1.02, 1, .97))]]) });
   }
   update(r, i, dt) { this.uniforms.get('seed').value = (this.uniforms.get('seed').value + dt) % 7; }

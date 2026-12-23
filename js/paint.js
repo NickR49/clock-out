@@ -8,7 +8,7 @@ export function canvas(n, draw, seed = 7) {
   const c = document.createElement('canvas'); c.width = c.height = n;
   draw(c.getContext('2d'), n, rng(seed)); return c;
 }
-function tex(c, repeat = true) {
+export function tex(c, repeat = true) {
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
   if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
 }
@@ -27,7 +27,7 @@ function strokes(g, n, R, base, amount = 260, spread = .16, len = 90) {
 }
 const line = (g, x0, y0, x1, y1, col, w, a = 1) => { g.globalAlpha = a; g.strokeStyle = col; g.lineWidth = w; g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke(); g.globalAlpha = 1; };
 
-const ART = {
+export const ART = {
   plain: (g, n, R, c) => strokes(g, n, R, c),
   brick(g, n, R, c) {
     strokes(g, n, R, c, 120, .12);
@@ -101,29 +101,6 @@ export function glow(color, power = 1) {
   const key = 'glow' + color + power;
   if (!cache.has(key)) { const m = new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(power) }); m.userData.size = 1; cache.set(key, m); }
   return cache.get(key);
-}
-
-const skinCache = new Map();
-/** Weapon finishes. Returns {body, trim, wood} materials that reflect the surroundings. */
-export function skinMats(id, team, env) {
-  const key = id + (id === 'team' ? team : '');
-  if (skinCache.has(key)) return skinCache.get(key);
-  const metal = (color, r = .42, m = .75, map = null) => lit(new THREE.MeshStandardMaterial({ color, roughness: r, metalness: m, map }));
-  const art = (draw, r = .45, m = .35) => { const t = tex(canvas(256, draw, 5)); t.repeat.set(4, 4); return metal(0xffffff, r, m, t); };
-  const blobs = cols => (g, n, R) => { g.fillStyle = cols[0]; g.fillRect(0, 0, n, n); for (let i = 0; i < 60; i++) { g.fillStyle = cols[1 + i % (cols.length - 1)]; const x = R() * n, y = R() * n, a = 14 + R() * 30, b = 9 + R() * 18, q = R() * 3; for (const ox of [-n, 0, n]) for (const oy of [-n, 0, n]) { g.beginPath(); g.ellipse(x + ox, y + oy, a, b, q, 0, 7); g.fill(); } } };
-  const steel = metal(0x7a8087), dark = metal(0x3c4046, .55, .6), wood = metal(0x8a4f27, .6, .05);
-  const S = {
-    stock: { body: steel, trim: dark, wood },
-    team: { body: metal(team ? 0x3d73ad : 0xb8432f, .4, .3), trim: dark, wood: metal(0xe6ddc8, .6, .05) },
-    hazard: { body: art((g, n, R) => ART.hazard(g, n, R)), trim: dark, wood: dark },
-    camo: { body: art(blobs(['#5b6338', '#38431f', '#8d8152', '#2a2c1c']), .7, .1), trim: dark, wood: metal(0x4d5430, .7, .05) },
-    arctic: { body: art(blobs(['#e9eef0', '#b9c6cc', '#ffffff', '#8b9aa3']), .5, .15), trim: metal(0x6d7a82), wood: metal(0xdfe7ea, .5, .1) },
-    tiger: { body: art((g, n, R) => { g.fillStyle = '#e07a1f'; g.fillRect(0, 0, n, n); g.fillStyle = '#201a16'; for (let i = 0; i < 12; i++) { const x = i * n / 12, h = n * (.4 + R() * .5), o = i % 2 ? 0 : n; g.beginPath(); g.moveTo(x, o); g.quadraticCurveTo(x + 26, n / 2, x + 8, o ? n - h : h); g.quadraticCurveTo(x + 8, n / 2, x + 16, o); g.fill(); } }), trim: dark, wood: dark },
-    carbon: { body: art((g, n) => { const s = n / 16; for (let i = 0; i < 16; i++) for (let j = 0; j < 16; j++) { g.fillStyle = (i + j) % 2 ? '#2a2d31' : '#3f444a'; g.fillRect(i * s, j * s, s, s); } }, .25, .5), trim: metal(0xb0392b, .35, .5), wood: metal(0x1b1c1f, .4, .4) },
-    gold: { body: metal(0xf2b632, .2, 1), trim: metal(0x3a2a12, .4, .6), wood: metal(0x5a2415, .35, .1) },
-  };
-  const r = S[id] || S.stock; r.dark = dark; r.steel = steel;
-  skinCache.set(key, r); return r;
 }
 
 /** Fuse all meshes under a group into one mesh per material. */

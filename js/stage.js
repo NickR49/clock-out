@@ -1,26 +1,12 @@
 // What you see of a map: reads the packed mesh, light map and probes made by art/build_map.py and puts them on screen.
 import * as THREE from 'three';
-import { U, blank3, lit, texSet, loadImage, assetUrl } from './pbr.js';
+import { U, blank3, lit, texSet, loadImage, unpackFile, stream, spreadOut } from './pbr.js';
 
 /** How each place is lit while playing. sun must match the numbers the light map was baked with. */
 export const LOOKS_LIKE = {
   factory: { sun: [6.6, 4.75, 2.95], dir: [.55, 1, .35], sky: 1.5, exposure: .74, wet: 1, mirror: 0, shaft: [1, .74, .46], shaftK: .014, haze: 0xc8a888, hazeK: .0022, indoor: 0, fill: 1.4, env: [[0, 3, 0], [20, 3, 0], [-20, 3, 0], [36, 2, 0], [-36, 2, 0]] },
 };
 const V = (...a) => new THREE.Vector3(...a);
-
-async function unpackFile(path) {
-  const res = await fetch(assetUrl(path)); if (!res.ok) throw new Error('Could not load ' + path);
-  const buf = await new Response(res.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
-  const n = new DataView(buf).getUint32(0, true), head = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, n)));
-  return { head, bytes: new Uint8Array(buf, 4 + n) };
-}
-/** undoes the delta and byte plane packing of art/bake.py */
-function stream(bytes, [at, n, dim, size]) {
-  const out = new (size === 1 ? Uint8Array : size === 2 ? Uint16Array : Uint32Array)(n * dim);
-  for (let d = 0; d < dim; d++) { let v = 0; const p = at + d * n * size; for (let i = 0; i < n; i++) { let x = 0; for (let b = size - 1; b >= 0; b--) x = x * 256 + bytes[p + b * n + i]; v = size === 4 ? (v + x) >>> 0 : size === 2 ? (v + x) & 65535 : (v + x) & 255; out[i * dim + d] = v; } }
-  return out;
-}
-const spreadOut = (q, lo, hi) => { const n = lo.length, out = new Float32Array(q.length), k = hi.map((h, i) => (h - lo[i]) / 65535); for (let i = 0; i < q.length; i++) out[i] = lo[i % n] + q[i] * k[i % n]; return out; };
 
 export class Stage {
   constructor(id, renderer) { this.id = id; this.R = renderer; this.look = LOOKS_LIKE[id]; this.scene = new THREE.Scene(); this.meshes = []; this.trash = []; }

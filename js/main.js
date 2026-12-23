@@ -2,7 +2,9 @@ import * as THREE from 'three';
 import { TEAMS, PLAYER, GUNS, SKINS, MODES, PART_NAMES, stats, build, pack, unpack } from './data.js';
 import { World, MAPS, GRAV } from './world.js';
 import { Post, QUALITY } from './post.js';
-import { makeGun, Body, viewArms, makeFlag, makePack, makeGrenade, setEnv, LOOKS } from './models.js';
+import { makeFlag, makePack, makeGrenade } from './models.js';
+import { makeGun } from './guns.js';
+import { Body, viewArms, loadPeople, LOOKS } from './people.js';
 import { toon } from './paint.js';
 import { Fx } from './fx.js';
 import { sfx, unlock, volume, ear } from './audio.js';
@@ -29,7 +31,7 @@ let menuEnv;
 { // a tiny painted room, used only as the reflection on weapon metal
   const s = new THREE.Scene(), b = (c, x, y, z, w, h, d, k) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(k), side: THREE.DoubleSide })); m.position.set(x, y, z); s.add(m); };
   b(0x8a7f70, 0, 0, 0, 20, 20, 20, .5); b(0xfff0d0, 0, 9, 0, 9, .5, 5, 9); b(0xffb070, 9, 3, 0, .5, 5, 9, 3); b(0x90c0ff, -9, 3, 0, .5, 5, 9, 3); b(0x40352c, 0, -9.5, 0, 20, .5, 20, .5);
-  setEnv(menuEnv = new THREE.PMREMGenerator(R).fromScene(s, .03).texture);
+  menuEnv = new THREE.PMREMGenerator(R).fromScene(s, .03).texture;
 }
 const stage = new THREE.Scene(); stage.environment = menuEnv; const scam = new THREE.PerspectiveCamera(32, 1, .05, 60), pivot = new THREE.Group(), crew = new THREE.Group(); let crewBodies = [];
 {
@@ -96,7 +98,7 @@ function leave() {
 const ghostMat = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
 const W = { gun: null, arms: null, ads: 0, kick: 0, cool: 0, reload: 0, reloadMax: 1, raise: 0, bob: 0, swayX: 0, swayY: 0, rise: 0, heat: 0, swing: 0, bolt: 1, ammo: [0, 0, 0], last: 1, nade: 0 };
 function setGun() {
-  const me = G.me, w = me.builds[me.slot]; W.st = stats(w); if (W.rig) vm.remove(W.rig); W.gun = makeGun(w, me.team); W.arms = viewArms(W.gun, me.body); W.rig = new THREE.Group(); W.rig.add(W.gun, W.arms); W.rig.traverse(o => { o.layers.set(1); o.receiveShadow = o.castShadow = false; o.frustumCulled = false; }); vm.add(W.rig);
+  const me = G.me, w = me.builds[me.slot]; W.st = stats(w); if (W.rig) vm.remove(W.rig); W.gun = makeGun(w, me.team, true); W.arms = viewArms(W.gun, me.body); W.rig = new THREE.Group(); W.rig.add(W.gun, W.arms); W.rig.traverse(o => { o.layers.set(1); o.receiveShadow = o.castShadow = false; o.frustumCulled = false; }); vm.add(W.rig);
   me.body.hold(w); me.ghost = []; me.body.root.traverse(o => o.isMesh && me.ghost.push(o)); W.raise = .32; W.reload = 0; W.ads = 0; W.bolt = 1; W.mag0 = W.gun.userData.mag.position.clone(); $('gunname').textContent = W.st.name;
 }
 function swap(i) { if (i === G.me.slot || G.me.dead) return; W.last = G.me.slot; G.me.slot = i; setGun(); sfx.click(); }
@@ -124,7 +126,7 @@ function hitBody(o, d, t, max) {
   return { t: a, head: false };
 }
 function muzzleOf(e) {
-  if (e === G.me && W.gun) { const v = W.gun.userData.tip.clone().applyMatrix4(W.gun.matrixWorld); v.multiplyScalar(1).applyQuaternion(cam.quaternion); return v.add(cam.position); }
+  if (e === G.me && W.gun) { const v = vcam.worldToLocal(W.gun.localToWorld(W.gun.userData.tip.clone())), k = Math.tan(cam.fov * Math.PI / 360) / Math.tan(vcam.fov * Math.PI / 360); v.x *= k; v.y *= k; return cam.localToWorld(v); } // the hands use a narrower lens than the world
   if (e.body?.gun) { e.body.root.updateMatrixWorld(true); return e.body.gun.userData.tip.clone().applyMatrix4(e.body.gun.matrixWorld); } return new V3(e.pos.x, e.eye - .2, e.pos.z);
 }
 function pull() {
@@ -408,7 +410,7 @@ function drawStage(dt) {
   spin += dt; const w = innerWidth, h = innerHeight, side = w > 560, pw = side ? $('menu').offsetWidth / w : 0, gun = panel === 'weapons'; pivot.visible = gun; crew.visible = !gun;
   scam.setViewOffset(w, h, side ? -w * pw / 2 : 0, side ? (gun ? h * .2 : 0) : h * .31, w, h);
   if (gun) { scam.position.set(0, 0, 2 / Math.min(1, w * (1 - pw) / h / .95)); scam.lookAt(0, 0, 0); pivot.rotation.set(.12, Math.PI / 2 + Math.sin(spin * .55) * .55, 0); }
-  else { scam.position.set(0, 1.25, 5.4 / Math.min(1, w * (1 - pw) / h / .75)); scam.lookAt(0, .95, 0); crewBodies.forEach((b, i) => { b.pose(dt, { f: 0, s: 0, pitch: Math.sin(spin * 1.3 + i * 2) * .04 - .04, ground: true, crouch: false }); b.torso.scale.y = 1 + Math.sin(spin * 2 + i) * .008; }); }
+  else { scam.position.set(0, 1.25, 5.4 / Math.min(1, w * (1 - pw) / h / .75)); scam.lookAt(0, .95, 0); crewBodies.forEach((b, i) => { b.pose(dt, { f: 0, s: 0, pitch: Math.sin(spin * 1.3 + i * 2) * .04 - .04, ground: true, crouch: false }); }); }
   stage.userData.back.rotation.z = spin * .02; post.render(stage, scam, { dt: .016, exposure: 1 });
 }
 function frame() { requestAnimationFrame(frame); tick(true); }
@@ -447,7 +449,7 @@ function drawWeapons() {
   const group = (name, note, items, cur, k) => { const f = el('fieldset'), l = el('legend', '', name); if (note) l.append(el('span', '', note)); const c = el('div', 'chips'); for (const [id, label] of items) { const b = el('button', '', label); b.setAttribute('aria-pressed', id === cur); b.onclick = () => set(k, id); c.append(b); } f.append(l, c); return f; };
   $('parts').replaceChildren(...Object.entries(g.parts).map(([k, o]) => group(PART_NAMES[k], o[w[k]][1], Object.entries(o).map(([id, q]) => [id, q[0]]), w[k], k)), group('Finish', '', Object.entries(SKINS), w.skin, 'skin'));
   $('gname').textContent = g.name; $('gfrom').textContent = g.kind + ', based on the ' + g.from; bars(stats(w), stats(build(gun)));
-  pivot.clear(); const m = makeGun(w, G ? G.me.team : 0), box = new THREE.Box3().setFromObject(m), c = box.getCenter(new V3()), size = box.getSize(new V3()); m.position.sub(c); const h = new THREE.Group(); h.add(m); h.scale.setScalar(.82 / Math.max(size.z, .34)); pivot.add(h);
+  pivot.clear(); const m = makeGun(w, G ? G.me.team : 0, true), box = new THREE.Box3().setFromObject(m), c = box.getCenter(new V3()), size = box.getSize(new V3()); m.position.sub(c); const h = new THREE.Group(); h.add(m); h.scale.setScalar(.82 / Math.max(size.z, .34)); pivot.add(h);
 }
 function bars(a, b) {
   const rows = [['Damage', s => s.dmg * (s.pellets || 1), 120, v => Math.round(v)], ['Fire rate', s => s.rpm, 1000, v => Math.round(v)], ['Range', s => s.range, 60, v => Math.round(v) + ' m'], ['Control', s => 1 / (1 + s.recoil * 45), 1, v => Math.round(v * 100)], ['Hip accuracy', s => 1 / (1 + s.spread * 28), 1, v => Math.round(v * 100)], ['Mobility', s => s.move / (1 + (s.adsTime - .17) * .9), 1.15, v => Math.round(v / 1.15 * 100)], ['Magazine', s => s.mag, 120, v => v], ['Reload', s => 1.4 / (s.reload + .5), 1.6, (v, s) => s.reload.toFixed(1) + ' s']];
@@ -456,6 +458,7 @@ function bars(a, b) {
 function showEnd() { const m = G.m; $('endTitle').textContent = m.win < 0 ? 'A draw' : TEAMS[m.win].name + ' wins'; $('endSub').textContent = m.win === G.me.team ? 'Good work.' : m.win < 0 ? 'Nobody blinked.' : 'Get them next time.'; $('endBoard').replaceChildren(scoreTables()); mapCards($('vote'), () => G?.vote, v => { G.vote = v; }); show('end'); }
 
 /* ---------- go ---------- */
+loading('Calling the crew'); await loadPeople();
 setCrew(); show('home'); if (!canPlayOnline() || /claude/.test(location.hostname + document.referrer)) { $('hostBtn').disabled = true; $('msg').textContent = 'Online matches do not work on this page, only practice does.'; }
 document.fonts?.load('40px "Passion One"').catch(() => {}); loading(null); frame();
-if (location.hostname === 'localhost') Object.assign(globalThis, { dev: { post, get G() { return G; }, W, S, cam, R, scam, keys, mouse, enter, spawnMe, tick, World, MAPS, THREE, openWeapons, drawWeapons, show, fire, emit, lock, leave, PLAYER } });
+if (location.hostname === 'localhost') Object.assign(globalThis, { dev: { post, makeGun, Body, viewArms, menuEnv, get G() { return G; }, W, S, cam, R, scam, keys, mouse, enter, spawnMe, tick, World, MAPS, THREE, openWeapons, drawWeapons, show, fire, emit, lock, leave, PLAYER } });
