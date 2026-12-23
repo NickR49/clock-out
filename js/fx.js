@@ -52,7 +52,7 @@ export class Fx {
   muzzle(p, size = .28, dir) {
     const s = size * (.85 + Math.random() * .4), quiet = size < .1;
     if (!quiet) {
-      this.add({ pos: p, size: s * 2.5, life: .045, color: 0xffb060, k: 5, pic: FLASH + (Math.random() * 4 | 0), add: 1, fade: 9 }); this.add({ pos: p, size: s * 4.5, life: .07, color: 0xff9440, k: .9, pic: GLOW, add: 1 });
+      this.add({ pos: p, size: s * 1.8, life: .045, color: 0xffb060, k: 5, pic: FLASH + (Math.random() * 4 | 0), add: 1, fade: 9 }); this.add({ pos: p, size: s * 4, life: .07, color: 0xff9440, k: 2, pic: GLOW, add: 1 });
       if (dir) { this.add({ pos: p.clone().addScaledVector(dir, s * 1.1), size: s * .9, life: .04, color: 0xffa04a, k: 5, pic: TONGUE, add: 1, along: dir.clone().multiplyScalar(s * 3), fade: 9 }); this.sparks(p, dir, 3, 7, .6); }
       this.stage?.flash(p.clone().add(V(0, .06, 0)), 26, 0xffb868, .06);
     }
