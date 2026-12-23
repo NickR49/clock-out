@@ -90,9 +90,9 @@ export class Body {
 /** first person arms around the current weapon */
 export function viewArms(gun, body) {
   const u = gun.userData, g = new THREE.Group(), [R, L] = grips(u);
-  for (const [h, el, arm] of [[R, V(.17, -.34, .42), 'armR'], [L, u.pistol ? V(-.2, -.36, .34) : V(-.27, -.36, .24), 'armL']]) {
+  for (const [h, el, arm] of [[R, u.pistol ? V(.42, -.56, .3) : V(.17, -.34, .42), 'armR'], [L, u.pistol ? V(-.46, -.56, .26) : V(-.27, -.36, .24), 'armL']]) {
     if (!h) continue; const m = hand(h.mesh, body.team); m.position.copy(h.at); m.rotation.copy(h.turn); m.updateMatrix(); g.add(m);
-    const w = m.userData.wrist.clone().applyMatrix4(m.matrix), a = hand(arm, body.team); a.position.copy(w); a.quaternion.setFromUnitVectors(V(0, 0, 1), el.clone().sub(w).normalize()); g.add(a);
+    const w = m.userData.wrist.clone().applyMatrix4(m.matrix), a = hand(arm, body.team); a.position.copy(w); a.quaternion.setFromUnitVectors(V(0, 0, 1), el.clone().sub(w).normalize()); if (u.pistol) a.scale.set(.92, .92, .68); g.add(a);
   }
   return g;
 }
