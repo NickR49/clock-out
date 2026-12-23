@@ -19,12 +19,17 @@ The game needs a keyboard, a mouse and WebGL 2. Controls are listed under Settin
 | File | What is in it |
 | --- | --- |
 | `js/data.js` | Weapons, attachments, modes and player numbers. Balance the game here |
-| `js/world.js` | The three maps, collision, bot navigation, shadows and floor reflections |
-| `js/models.js` | Guns and characters, built from shapes in code |
-| `js/paint.js` | The hand-painted textures, toon shading and weapon finishes |
+| `js/layout.js` | The three maps as plain boxes: what you can stand on and what stops a bullet |
+| `js/world.js` | Collision and bot navigation |
+| `js/stage.js`, `js/pbr.js`, `js/post.js` | How a map is lit and drawn: baked light, reflections, shadows, glow and colour |
+| `js/guns.js`, `js/people.js`, `js/models.js` | Weapons, characters, and pickups |
 | `js/main.js` | Match flow, movement, shooting, bots, rules, menus and HUD |
 | `js/net.js` | PeerJS hosting and joining |
 | `js/fx.js`, `js/audio.js` | Effects and synthesised sound |
+| `assets/` | Textures, map meshes, light maps and characters |
+| `art/` | The Python scripts that make everything in `assets/`. See [docs/visual-overhaul.md](docs/visual-overhaul.md) |
+
+Graphics quality is under Settings. The game also lowers its resolution by itself when frames run late, and raises it again when there is time to spare.
 
 ## How online play works
 

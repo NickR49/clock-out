@@ -14,7 +14,9 @@ Everything you see is made by scripts in `art/` and saved in `assets/`. Nothing 
 | Sky | `python art/sky.py` | evening panorama |
 | Layout | `node art/export_layout.mjs /tmp/layout` | the boxes from `js/layout.js` as JSON |
 | Look at a map | `python art/build_map.py factory --view 0 1` | Cycles stills in `/tmp` |
-| Bake a map | `python art/build_map.py factory --bake --size 4096 --samples 64` | `assets/maps/factory.{bin.gz,webp}` |
+| Moving parts | `python art/build_map.py metro --props` | `assets/models/<map>.bin.gz`: the train, the reactor ring |
+| Characters | `python art/people.py` | `assets/models/people.bin.gz` |
+| Bake a map | `python art/build_map.py factory --bake --size 4096 --samples 32` | `assets/maps/factory.{bin.gz,webp}` |
 
 `js/layout.js` is the truth for collision. `art/map_<name>.py` decides what each box looks like and adds dressing that never blocks a path: within about 0.35 m of a wall, above 2.2 m, or on top of something solid.
 
@@ -26,4 +28,6 @@ Everything you see is made by scripts in `art/` and saved in `assets/`. Nothing 
 
 ## Status
 
-See the bottom of this file for what is left.
+Done: all three maps, characters, weapons, effects, menu, quality levels, single file build.
+
+Ideas for later: hit reactions on characters, a kill camera, and more variety in the crews.

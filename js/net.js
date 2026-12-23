@@ -4,6 +4,7 @@
 // Every player publishes one small object. Only the fields that changed are sent, each tagged with a
 // counter so late packets never overwrite newer ones. Events (damage, knockouts, grenades) sit in a short
 // list inside that object with sequence numbers, so nothing is applied twice.
+const SILENCE = 20000; // long enough for a slow computer to load a map
 const PREFIX = 'clock-out-game-', RATE = 45;
 export const MAX_PLAYERS = 12;
 export const newCode = () => Array.from({ length: 5 }, () => 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'[Math.random() * 31 | 0]).join('');
@@ -41,7 +42,7 @@ export class PeerLink {
       });
     });
   }
-  watch(c) { this.heard = performance.now(); this.alive = setInterval(() => { if (performance.now() - this.heard > 9000) this.drop('Lost the connection to the host.'); }, 1500); }
+  watch(c) { this.heard = performance.now(); let beat = this.heard; this.alive = setInterval(() => { const t = performance.now(); if (t - beat > 3500) this.heard = t; beat = t; if (t - this.heard > SILENCE) this.drop('Lost the connection to the host.'); }, 1500); }
   drop(why) { if (this.closed) return; this.reason = why; this.leave(); this.onLost?.(why); }
   accept(c) {
     c.on('open', () => {
@@ -62,9 +63,9 @@ export class PeerLink {
   }
   set(p) { this.q++; for (const k in p) if (JSON.stringify(p[k]) !== JSON.stringify(this.mine[k])) { this.mine[k] = p[k]; this.vers[k] = this.q; } }
   flush() {
-    const now = performance.now();
+    const now = performance.now(), late = now - (this.beat || now) > 2000; this.beat = now; // a pause of our own, such as loading a map, is nobody else's silence
     for (const [id, l] of this.conns) {
-      if (this.host && now - l.heard > 9000) { l.c.close(); this.gone(id); continue; }
+      if (late) l.heard = now; if (this.host && now - l.heard > SILENCE) { l.c.close(); this.gone(id); continue; }
       if (!l.c.open || (l.c.dataChannel?.bufferedAmount || 0) > 60000) continue;
       this.diff(l, this.id, this.mine, this.vers);
       if (this.host) for (const [i, e] of this.table) if (i !== id) this.diff(l, i, e.p, e.v);

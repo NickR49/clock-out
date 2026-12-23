@@ -423,7 +423,9 @@ def train(k):
                 n = np.array([0, z1 - z0, -(y1 - y0)])
                 n = -n / np.linalg.norm(n) if (n @ np.array([0, (y0 + y1) / 2 - .9, (z0 + z1) / 2])) < 0 else n / np.linalg.norm(n)
                 m = red if max(y0, y1) < .9 else roof if min(y0, y1) > 1.95 or abs(z0 + z1) < .1 else cream
-                k.plane([(-L / 2, y0, z0), (L / 2, y0, z0), (L / 2, y1, z1), (-L / 2, y1, z1)][::1 if n[2] * 1 + n[1] * .01 > 0 else -1], m)
+                q = [(-L / 2, y0, z0), (L / 2, y0, z0), (L / 2, y1, z1), (-L / 2, y1, z1)]
+                front = np.cross(np.subtract(q[1], q[0]), np.subtract(q[2], q[0])) @ n > 0
+                k.plane(q if front else q[::-1], m)
             for e in (1, -1):
                 z = e * (W + .012)
                 k.box(0, .84, z, L, .07, .05, BRASS, b=.012)
@@ -432,11 +434,11 @@ def train(k):
                     if i % 3 == 0 and i:   # doors
                         for q in (-.42, .42):
                             k.box(i * 2.05 + q, -.32, z, .82, 2.12, .05, red, b=.02)
-                            k.box(i * 2.05 + q, .95, z + e * .012, .56, .72, .05, ('glow', '#ffe2ac', 1.5), b=0)
+                            k.box(i * 2.05 + q, .95, z + e * .012, .56, .72, .05, ('glow', '#ffd89c', .8), b=0)
                             k.box(i * 2.05 + q, .9, z + e * .004, .66, .82, .05, DARK, b=.02)
                     else:
                         k.box(i * 2.05, .92, z, 1.5, .88, .05, DARK, b=.03)
-                        k.box(i * 2.05, .98, z + e * .012, 1.38, .76, .05, ('glow', '#ffe2ac', 1.5), b=0)
+                        k.box(i * 2.05, .98, z + e * .012, 1.38, .76, .05, ('glow', '#ffd89c', .8), b=0)
                         k.box(i * 2.05, 1.52, z + e * .02, 1.4, .025, .05, DARK, b=0)
                 for q in (-5.4, 5.4):
                     k.box(q, -.95, e * .95, 2.9, .42, .18, DARK, b=.04)
@@ -449,6 +451,9 @@ def train(k):
             for e in (1, -1):   # end faces
                 x = e * L / 2
                 k.box(x, -.38, 0, .16, 2.4, W * 2 - .06, red, b=.05)
+                cap = [(x, y, z) for z, y in prof if y > 1.89]   # the arch over the cab
+                k.plane(cap if e > 0 else cap[::-1], roof)
+                k.box(x + e * .1, 1.98, 0, .06, .1, 1.0, ('glow', '#ffe2ac', 3), b=.01)
                 k.box(x + e * .05, 1.02, 0, .12, .86, 2.3, DARK, b=.04)
                 k.box(x + e * .065, 1.08, 0, .12, .74, 2.18, ('steel', '#22303a'), b=.02)
                 k.box(x + e * .06, .5, 0, .12, .34, 2.3, cream, b=.03)
