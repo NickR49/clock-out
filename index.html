@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Clock Out</title>
+<meta name="claude:search" content="A cartoon first person team shooter that runs in the browser. Players pick a primary and secondary weapon, fit attachments, and fight on factory, metro and underground facility maps in team deathmatch, king of the hill or capture the flag. Friends join with a code and bots fill empty places. Also: FPS game, arena shooter, multiplayer gun game.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;600;700&family=Passion+One:wght@400;700&display=swap">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.172.0/build/three.module.min.js"}}</script>
+</head>
+<body>
+<canvas id="view" tabindex="-1"></canvas>
+
+<div id="hud" hidden>
+  <div id="top"><div class="score t0"><b id="s0">0</b><i>Rust</i></div><div id="mid"><b id="clock">0:00</b><i id="goal"></i></div><div class="score t1"><b id="s1">0</b><i>Cobalt</i></div></div>
+  <div id="cap" hidden><span></span></div>
+  <div id="banner" role="status"></div>
+  <div id="feed"></div>
+  <div id="marks"></div><div id="tags"></div><div id="nums"></div>
+  <div id="cross"><i></i><i></i><i></i><i></i></div><div id="mark"></div>
+  <div id="scope" hidden></div><div id="hurt"></div><div id="dir"></div>
+  <div id="life"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M14 2h12v12h12v12H26v12H14V26H2V14h12z"/></svg><b id="hp">150</b></div>
+  <div id="arms"><div><b id="ammo">30</b><i id="mag">/ 30</i></div><span id="gunname"></span><em id="nade"></em></div>
+  <div id="tip"></div>
+</div>
+<div id="board" hidden></div>
+<div id="resume" hidden><button id="resumeBtn">Click to play</button></div>
+
+<main id="menu">
+  <section id="home">
+    <h1>Clock Out</h1>
+    <p id="touch">This game needs a keyboard and mouse. You can look around the menus here, then play on a computer.</p>
+    <label class="row">Your name<input id="name" maxlength="16" autocomplete="off" spellcheck="false"></label>
+    <fieldset><legend>Map</legend><div id="maps" class="cards"></div></fieldset>
+    <fieldset><legend>Mode</legend><div id="modes" class="chips"></div><p id="modehelp" class="note"></p></fieldset>
+    <fieldset class="split"><legend>Team size</legend><div id="sizes" class="chips"></div><label class="check"><input type="checkbox" id="bots" checked>Bots fill empty places</label></fieldset>
+    <div class="go"><button id="hostBtn" class="big">Host a match</button><button id="soloBtn" class="big alt">Practise with bots</button></div>
+    <form id="joinForm"><label for="code">Got a code?</label><input id="code" maxlength="5" placeholder="ABCDE" autocomplete="off" spellcheck="false"><button>Join</button></form>
+    <p id="msg" role="alert"></p>
+    <nav><button class="link" data-go="weapons">Weapons</button><button class="link" data-go="settings">Settings and controls</button></nav>
+  </section>
+
+  <section id="weapons" hidden>
+    <header><h2 id="wtitle">Weapons</h2><p id="wsub" class="note"></p></header>
+    <div class="tabs" id="slots"></div>
+    <div id="guns"></div>
+    <div id="parts"></div>
+    <footer><button id="deploy" class="big">Done</button><button class="link" id="wback" hidden>Leave match</button></footer>
+  </section>
+
+  <section id="settings" hidden>
+    <h2>Settings</h2>
+    <label class="row">Mouse speed<input type="range" id="sens" min="0.2" max="3" step="0.05"><output></output></label>
+    <label class="row">Field of view<input type="range" id="fov" min="60" max="100" step="1"><output></output></label>
+    <label class="row">Volume<input type="range" id="vol" min="0" max="1" step="0.05"><output></output></label>
+    <label class="check"><input type="checkbox" id="shadows">Shadows</label>
+    <label class="check"><input type="checkbox" id="mirror">Reflections</label>
+    <label class="check"><input type="checkbox" id="sharp">Full resolution (turn off if the game feels slow)</label>
+    <h3>Controls</h3>
+    <dl><dt>W A S D</dt><dd>Move</dd><dt>Space</dt><dd>Jump</dd><dt>C</dt><dd>Crouch</dd><dt>Left click</dt><dd>Fire</dd><dt>Right click</dt><dd>Aim</dd><dt>R</dt><dd>Reload</dd><dt>1 2 3, wheel, Q</dt><dd>Switch weapon</dd><dt>G</dt><dd>Grenade</dd><dt>Tab</dt><dd>Scores</dd><dt>Esc</dt><dd>Pause</dd></dl>
+    <button id="sback" class="big">Back</button>
+  </section>
+
+  <section id="pause" hidden>
+    <h2>Paused</h2><p class="note">The match carries on without you.</p>
+    <div id="invite"><span>Join code</span><b id="codeShow"></b><button id="copy">Copy</button></div>
+    <button id="pResume" class="big">Resume</button>
+    <nav><button class="link" id="pWeapons">Change weapons</button><button class="link" id="pSettings">Settings and controls</button><button class="link" id="pLeave">Leave match</button></nav>
+  </section>
+
+  <section id="end" hidden><h2 id="endTitle"></h2><p class="note" id="endSub"></p><div id="endBoard"></div><fieldset><legend>Vote for the next map</legend><div id="vote" class="cards"></div></fieldset><button class="link" id="eLeave">Leave match</button></section>
+</main>
+<aside id="statcard" hidden><h3 id="gname"></h3><p id="gfrom" class="note"></p><div id="bars"></div></aside>
+<div id="load"><b>Clock Out</b><span id="loadmsg">Loading the game</span></div>
+
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js"></script>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

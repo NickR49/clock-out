@@ -1,0 +1,36 @@
+# Clock Out
+
+A cartoon first person team shooter that runs in the browser. Two teams, Rust and Cobalt, fight over a factory, a metro station and an underground facility.
+
+- **Modes:** team deathmatch, king of the hill, capture the flag
+- **Online:** one player hosts and shares a five character code. Up to 6v6, with bots filling empty places
+- **Weapons:** nine guns modelled on real ones, each with attachments its real counterpart takes. You pick a primary and secondary before the match and again every time you are knocked out
+
+## Play it
+
+- `npm start` serves the game at http://localhost:8080. There is nothing to install first.
+- `npm install && npm run build` makes `dist/clock-out.html`, a single file that opens with a double-click.
+- Any static web host works too, such as GitHub Pages. There is no server code.
+
+The game needs a keyboard, a mouse and WebGL 2. Controls are listed under Settings.
+
+## How it is put together
+
+| File | What is in it |
+| --- | --- |
+| `js/data.js` | Weapons, attachments, modes and player numbers. Balance the game here |
+| `js/world.js` | The three maps, collision, bot navigation, shadows and floor reflections |
+| `js/models.js` | Guns and characters, built from shapes in code |
+| `js/paint.js` | The hand-painted textures, toon shading and weapon finishes |
+| `js/main.js` | Match flow, movement, shooting, bots, rules, menus and HUD |
+| `js/net.js` | PeerJS hosting and joining |
+| `js/fx.js`, `js/audio.js` | Effects and synthesised sound |
+
+## How online play works
+
+The host's browser registers with the free PeerJS matchmaking server under the join code. Everyone else connects straight to the host, who passes state along, runs the bots and keeps score.
+
+- If the host leaves, the match ends.
+- Each player's own browser decides what it hit and what hurt it. That feels quick, and it also means a determined player could cheat, so play with people you know.
+- Some strict office and school networks block direct connections.
+- To use your own PeerJS server, set `window.PEER_OPTIONS` before the PeerJS script in `index.html`.
