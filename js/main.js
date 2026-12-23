@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { TEAMS, PLAYER, GUNS, SKINS, MODES, PART_NAMES, stats, build, pack, unpack } from './data.js';
 import { World, MAPS, GRAV } from './world.js';
+import { Post, QUALITY } from './post.js';
 import { makeGun, Body, viewArms, makeFlag, makePack, makeGrenade, setEnv, LOOKS } from './models.js';
 import { toon } from './paint.js';
 import { Fx } from './fx.js';
@@ -14,23 +15,23 @@ const aimDir = (yaw, pitch) => new V3(-Math.sin(yaw) * Math.cos(pitch), Math.sin
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
 
 /* ---------- saved choices ---------- */
-const S = { name: 'Player ' + (100 + Math.random() * 900 | 0), map: 'factory', mode: 'tdm', size: 4, bots: true, sens: 1, fov: 75, vol: .5, shadows: true, mirror: true, sharp: true, primary: 'kestrel', secondary: 'warden', builds: {} };
+const S = { name: 'Player ' + (100 + Math.random() * 900 | 0), map: 'factory', mode: 'tdm', size: 4, bots: true, sens: 1, fov: 75, vol: .5, quality: 'high', primary: 'kestrel', secondary: 'warden', builds: {} };
 try { Object.assign(S, JSON.parse(localStorage.getItem('clock-out') || '{}')); } catch { /* storage may be off */ }
-if (!MAPS[S.map]) S.map = 'factory'; if (!MODES[S.mode]) S.mode = 'tdm'; if (GUNS[S.primary]?.slot !== 1) S.primary = 'kestrel'; if (GUNS[S.secondary]?.slot !== 2) S.secondary = 'warden';
+if (!MAPS[S.map]) S.map = 'factory'; if (!QUALITY[S.quality]) S.quality = 'high'; if (!MODES[S.mode]) S.mode = 'tdm'; if (GUNS[S.primary]?.slot !== 1) S.primary = 'kestrel'; if (GUNS[S.secondary]?.slot !== 2) S.secondary = 'warden';
 const save = () => { try { localStorage.setItem('clock-out', JSON.stringify(S)); } catch { /* fine */ } };
 const myBuild = gun => build(gun, S.builds[gun]);
 
 /* ---------- renderer and the menu stage ---------- */
-const R = new THREE.WebGLRenderer({ canvas: $('view'), antialias: true, powerPreference: 'high-performance' });
-R.shadowMap.enabled = true; R.shadowMap.type = THREE.PCFSoftShadowMap; R.toneMapping = THREE.ACESFilmicToneMapping; R.toneMappingExposure = 1.05; R.autoClear = false;
-const cam = new THREE.PerspectiveCamera(75, 1, .06, 400), vcam = new THREE.PerspectiveCamera(54, 1, .01, 10), vm = new THREE.Scene();
+const R = new THREE.WebGLRenderer({ canvas: $('view'), antialias: false, powerPreference: 'high-performance' });
+R.shadowMap.enabled = true; R.shadowMap.type = THREE.PCFSoftShadowMap; R.toneMapping = THREE.NoToneMapping; const post = new Post(R, S.quality);
+const cam = new THREE.PerspectiveCamera(75, 1, .06, 400), vcam = new THREE.PerspectiveCamera(54, 1, .01, 300), vm = new THREE.Group(); vcam.layers.set(1);
+let menuEnv;
 { // a tiny painted room, used only as the reflection on weapon metal
   const s = new THREE.Scene(), b = (c, x, y, z, w, h, d, k) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(k), side: THREE.DoubleSide })); m.position.set(x, y, z); s.add(m); };
   b(0x8a7f70, 0, 0, 0, 20, 20, 20, .5); b(0xfff0d0, 0, 9, 0, 9, .5, 5, 9); b(0xffb070, 9, 3, 0, .5, 5, 9, 3); b(0x90c0ff, -9, 3, 0, .5, 5, 9, 3); b(0x40352c, 0, -9.5, 0, 20, .5, 20, .5);
-  setEnv(new THREE.PMREMGenerator(R).fromScene(s, .03).texture);
+  setEnv(menuEnv = new THREE.PMREMGenerator(R).fromScene(s, .03).texture);
 }
-vm.add(new THREE.HemisphereLight(0xfff2dc, 0x6b5a4c, 1.7)); { const d = new THREE.DirectionalLight(0xffe4bd, 2.2); d.position.set(.6, 1, .4); vm.add(d); }
-const stage = new THREE.Scene(), scam = new THREE.PerspectiveCamera(32, 1, .05, 60), pivot = new THREE.Group(), crew = new THREE.Group(); let crewBodies = [];
+const stage = new THREE.Scene(); stage.environment = menuEnv; const scam = new THREE.PerspectiveCamera(32, 1, .05, 60), pivot = new THREE.Group(), crew = new THREE.Group(); let crewBodies = [];
 {
   const c = document.createElement('canvas'); c.width = c.height = 1024; const g = c.getContext('2d'); g.fillStyle = '#dd9b33'; g.fillRect(0, 0, 1024, 1024); g.fillStyle = '#e9b04a';
   for (let i = 0; i < 18; i++) { const a = i / 18 * 6.283; g.beginPath(); g.moveTo(512, 512); g.arc(512, 512, 800, a, a + .175); g.fill(); }
@@ -43,7 +44,7 @@ function setCrew() {
   crewBodies.forEach(b => crew.remove(b.root)); const mk = (t, st, w, x, z, ry) => { const b = new Body(t, st); b.hold(w); b.root.position.set(x, 0, z); b.root.rotation.y = ry; crew.add(b.root); return b; };
   crewBodies = [mk(0, 0, myBuild(S.primary), -.62, .35, Math.PI - .42), mk(1, 3, myBuild(S.secondary), .72, -.1, Math.PI + .45)];
 }
-let quality = ''; function resize() { const w = innerWidth, h = innerHeight; R.setPixelRatio(S.sharp ? Math.min(devicePixelRatio, 1.75) : .8); R.setSize(w, h, false); for (const c of [cam, vcam, scam]) { c.aspect = w / h; c.updateProjectionMatrix(); } }
+let quality = ''; function resize() { const w = innerWidth, h = innerHeight; post.size(w, h); for (const c of [cam, vcam, scam]) { c.aspect = w / h; c.updateProjectionMatrix(); } }
 addEventListener('resize', resize); resize();
 
 /* ---------- match state ---------- */
@@ -77,13 +78,13 @@ function validMatch(m) {
 async function loadMap(id) {
   loading('Building the ' + MAPS[id].name.toLowerCase()); await new Promise(r => setTimeout(r, 40));
   for (const e of G.ents.values()) e.hide(); G.world?.dispose();
-  const w = G.world = new World(id); w.sun.castShadow = S.shadows; w.mirror.on = S.mirror; G.fx = new Fx(); w.scene.add(G.fx.group); $('nums').replaceChildren(); $('tags').replaceChildren(); $('marks').replaceChildren();
+  const w = G.world = new World(id, R); await w.load(); w.scene.add(vm); G.fx = new Fx(); w.scene.add(G.fx.group); $('nums').replaceChildren(); $('tags').replaceChildren(); $('marks').replaceChildren();
   for (const p of w.packs) { p.mesh = makePack(p.kind); p.mesh.position.set(p.x, p.y, p.z); w.scene.add(p.mesh); }
   G.nades = []; G.flags = null; G.world.point = w.def.point;
   if (G.m.mode === 'ctf') G.flags = [0, 1].map(t => { const f = makeFlag(t); w.scene.add(f); return f; });
   if (G.m.mode === 'koth') { const g = new THREE.Mesh(new THREE.TorusGeometry(4.3, .07, 6, 60), new THREE.MeshBasicMaterial({ color: 0xffffff })); g.rotation.x = Math.PI / 2; g.position.set(0, w.point.y + .06, 0); w.scene.add(g); G.ring = g; } else G.ring = null;
   if (G.host) w.nav(); G.mapId = id; G.matchId = G.m.id; for (const e of G.ents.values()) if (e !== G.me) e.show(w.scene);
-  selfBody(); R.compile(w.scene, cam); loading(null);
+  w.stage.settle(); post.fresh = true; selfBody(); loading(null);
 }
 const flagHome = t => { const d = G.world.def.spawn, s = TEAMS[t].side; return new V3((d.line - 3) * s, d.y, 3.5 * s * (G.mapId === 'metro' ? -.45 : 1)); };
 function selfBody() { const me = G.me; me.hide(); me.show(G.world.scene); me.body.root.visible = false; me.ghost = []; me.body.root.traverse(o => o.isMesh && me.ghost.push(o)); setGun(); }
@@ -95,7 +96,7 @@ function leave() {
 const ghostMat = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
 const W = { gun: null, arms: null, ads: 0, kick: 0, cool: 0, reload: 0, reloadMax: 1, raise: 0, bob: 0, swayX: 0, swayY: 0, rise: 0, heat: 0, swing: 0, bolt: 1, ammo: [0, 0, 0], last: 1, nade: 0 };
 function setGun() {
-  const me = G.me, w = me.builds[me.slot]; W.st = stats(w); if (W.rig) vm.remove(W.rig); W.gun = makeGun(w, me.team); W.arms = viewArms(W.gun, me.body); W.rig = new THREE.Group(); W.rig.add(W.gun, W.arms); vm.add(W.rig);
+  const me = G.me, w = me.builds[me.slot]; W.st = stats(w); if (W.rig) vm.remove(W.rig); W.gun = makeGun(w, me.team); W.arms = viewArms(W.gun, me.body); W.rig = new THREE.Group(); W.rig.add(W.gun, W.arms); W.rig.traverse(o => { o.layers.set(1); o.receiveShadow = o.castShadow = false; o.frustumCulled = false; }); vm.add(W.rig);
   me.body.hold(w); me.ghost = []; me.body.root.traverse(o => o.isMesh && me.ghost.push(o)); W.raise = .32; W.reload = 0; W.ads = 0; W.bolt = 1; W.mag0 = W.gun.userData.mag.position.clone(); $('gunname').textContent = W.st.name;
 }
 function swap(i) { if (i === G.me.slot || G.me.dead) return; W.last = G.me.slot; G.me.slot = i; setGun(); sfx.click(); }
@@ -376,13 +377,15 @@ function viewmodel(dt) {
   if (u.pump) u.pump.position.z = (st.shells ? .075 : .09) * Math.sin(clamp((W.bolt - .25) / .7, 0, 1) * Math.PI); if (u.slide) u.slide.position.z = W.ammo[me.slot] === 0 && W.reload <= 0 ? .028 : .03 * Math.max(0, 1 - W.bolt * 3); W.arms.children; rig.updateMatrixWorld(true);
   const sc = u.scoped && a > .82 && !me.dead; $('scope').hidden = !sc; rig.visible = !me.dead && !sc && G.state === 'play';
 }
-function draw() {
-  const w = G.world, me = G.me, t = now(); w.follow(me.dead ? cam.position : me.pos); w.update(t); if (G.ring) G.ring.material.color.set(G.m.pt[0] < 0 ? '#f6e8cb' : TEAMS[G.m.pt[0]].css);
+function draw(dt) {
+  const w = G.world, me = G.me, t = now(); w.stage.update(t, dt, me.dead ? cam.position : me.pos); if (G.ring) G.ring.material.color.set(G.m.pt[0] < 0 ? '#f6e8cb' : TEAMS[G.m.pt[0]].css);
   for (const p of w.packs) { p.mesh.visible = t > p.back; p.mesh.rotation.y = t * 1.2 + p.i; p.mesh.position.y = p.y + .12 + Math.sin(t * 2 + p.i) * .06; }
   G.flags?.forEach((f, i) => { const q = G.m.f[i], c = q[0] === 1 && G.ents.get(q[1]); if (c) { f.position.set(c.pos.x + Math.sin(c.yaw) * .3, c.pos.y + .75, c.pos.z + Math.cos(c.yaw) * .3); f.scale.setScalar(.62); f.rotation.y = c.yaw + Math.PI / 2; } else { q[0] ? f.position.set(q[2], q[3], q[4]) : f.position.copy(flagHome(i)); f.scale.setScalar(1); f.rotation.y = 0; } f.visible = c !== me || me.dead; const p = f.userData.cloth.geometry.attributes.position; for (let k = 0; k < p.count; k++) p.setZ(k, Math.sin(p.getX(k) * 5 - t * 7) * .09 * p.getX(k)); p.needsUpdate = true; });
   const b = me.body.root; if (G.state === 'play') { b.visible = true; b.position.set(me.pos.x + Math.sin(me.yaw) * .12, me.pos.y, me.pos.z + Math.cos(me.yaw) * .12); b.rotation.y = me.yaw; for (const o of me.ghost) if (o.userData.m) o.material = o.userData.m; } else if (G.state !== 'dead') b.visible = false;
-  G.fx.group.visible = true; R.clear(); w.mirror.render(R, w.scene, cam, t); if (G.state === 'play') for (const o of me.ghost) { o.userData.m = o.material; o.material = ghostMat; }
-  R.render(w.scene, cam); if (G.state === 'play') { R.clearDepth(); R.render(vm, vcam); }
+  const M = w.stage.mirror; M.on = post.q.mirror; if (M.on) { const z = R.getDrawingBufferSize(new THREE.Vector2()); if (M.w !== z.x || M.h !== z.y) M.size(M.w = z.x, M.h = z.y); } M.render(R, w.scene, cam);
+  const play = G.state === 'play'; if (play) for (const o of me.ghost) { o.userData.m = o.material; o.material = ghostMat; }
+  if (play) { cam.getWorldPosition(vcam.position); vcam.quaternion.copy(cam.quaternion); vcam.updateMatrixWorld(); vm.position.copy(vcam.position); vm.quaternion.copy(vcam.quaternion); vm.updateMatrixWorld(true); }
+  post.render(w.scene, cam, { stage: w.stage, lens: play ? vcam : null, dt, hurt: Math.max(0, Math.min(1, 1 - me.hp / 60)) * (me.dead ? 0 : 1) });
 }
 
 /* ---------- main loop ---------- */
@@ -396,7 +399,7 @@ function tick(paint) {
     if (G.state === 'play') playMe(dt); else if (G.state === 'dead') { me.vel.y -= GRAV * dt; me.vel.x *= Math.exp(-dt * 3); me.vel.z *= Math.exp(-dt * 3); G.world.move(me, dt, .36, 1); me.body.root.position.copy(me.pos); me.body.root.rotation.y = me.yaw; me.body.pose(dt, { f: 0, s: 0, pitch: 0, ground: true, crouch: false, dead: true }); if (t - G.diedAt > 1.8 && !G.pending) { G.pending = true; openWeapons('Choose your weapons', ''); } }
     if (G.pending) deployLabel(); nades(dt); trains(dt); remotes(dt); camera(dt); if (G.state === 'play') { viewmodel(dt); me.body.pose(dt, { f: -Math.sin(me.yaw) * me.vel.x - Math.cos(me.yaw) * me.vel.z, s: Math.cos(me.yaw) * me.vel.x - Math.sin(me.yaw) * me.vel.z, pitch: me.pitch, ground: me.ground, crouch: me.crouch, dead: false, swing: 1 - W.swing }); }
     G.fx.update(dt, cam, innerWidth, innerHeight); publish(); if (!paint) return; $('hud').hidden = !(G.state === 'play' || G.state === 'dead') || (panel && panel !== null); hud(dt); if (!$('hud').hidden) marks();
-    if (panel !== 'weapons') { draw(); return; }
+    if (panel !== 'weapons') { draw(dt); return; }
   }
   if (paint) drawStage(dt);
 }
@@ -406,7 +409,7 @@ function drawStage(dt) {
   scam.setViewOffset(w, h, side ? -w * pw / 2 : 0, side ? (gun ? h * .2 : 0) : h * .31, w, h);
   if (gun) { scam.position.set(0, 0, 2 / Math.min(1, w * (1 - pw) / h / .95)); scam.lookAt(0, 0, 0); pivot.rotation.set(.12, Math.PI / 2 + Math.sin(spin * .55) * .55, 0); }
   else { scam.position.set(0, 1.25, 5.4 / Math.min(1, w * (1 - pw) / h / .75)); scam.lookAt(0, .95, 0); crewBodies.forEach((b, i) => { b.pose(dt, { f: 0, s: 0, pitch: Math.sin(spin * 1.3 + i * 2) * .04 - .04, ground: true, crouch: false }); b.torso.scale.y = 1 + Math.sin(spin * 2 + i) * .008; }); }
-  stage.userData.back.rotation.z = spin * .02; R.clear(); R.render(stage, scam);
+  stage.userData.back.rotation.z = spin * .02; post.render(stage, scam, { dt: .016, exposure: 1 });
 }
 function frame() { requestAnimationFrame(frame); tick(true); }
 // a background tab stops drawing, so a worker keeps the match alive for everyone else
@@ -427,7 +430,7 @@ document.querySelectorAll('[data-go]').forEach(b => { b.onclick = () => { from =
 $('sback').onclick = () => show(G ? 'pause' : 'home'); $('pResume').onclick = () => { show(null); lock(); }; $('pSettings').onclick = () => show('settings'); $('pWeapons').onclick = () => openWeapons('Change weapons', 'Changes apply the next time you respawn.'); $('pLeave').onclick = $('eLeave').onclick = $('wback').onclick = leave;
 $('copy').onclick = async () => { try { await navigator.clipboard.writeText(G.code); $('copy').textContent = 'Copied'; setTimeout(() => { $('copy').textContent = 'Copy'; }, 1500); } catch { getSelection().selectAllChildren($('codeShow')); } };
 for (const [id, fmt] of [['sens', v => v.toFixed(2)], ['fov', v => v + '°'], ['vol', v => Math.round(v * 100) + '%']]) { const i = $(id), o = i.nextElementSibling, f = () => { S[id] = +i.value; o.textContent = fmt(S[id]); if (id === 'vol') volume(S.vol); }; i.value = S[id]; i.oninput = () => { f(); save(); }; f(); }
-for (const id of ['shadows', 'mirror', 'sharp']) { $(id).checked = S[id]; $(id).onchange = e => { S[id] = e.target.checked; save(); if (id === 'sharp') resize(); if (G?.world) { G.world.sun.castShadow = S.shadows; G.world.mirror.on = S.mirror; } }; }
+$('quality').value = S.quality; $('quality').onchange = e => { S.quality = e.target.value; save(); post.build(S.quality); resize(); };
 
 function openWeapons(title, sub) { slot = 1; $('wtitle').textContent = title; $('wsub').textContent = sub; show('weapons'); $('wback').hidden = !G; drawWeapons(); deployLabel(); if (G) document.exitPointerLock?.(); }
 function deployLabel() {
@@ -455,4 +458,4 @@ function showEnd() { const m = G.m; $('endTitle').textContent = m.win < 0 ? 'A d
 /* ---------- go ---------- */
 setCrew(); show('home'); if (!canPlayOnline() || /claude/.test(location.hostname + document.referrer)) { $('hostBtn').disabled = true; $('msg').textContent = 'Online matches do not work on this page, only practice does.'; }
 document.fonts?.load('40px "Passion One"').catch(() => {}); loading(null); frame();
-if (location.hostname === 'localhost') Object.assign(globalThis, { dev: { get G() { return G; }, W, S, cam, R, scam, keys, mouse, enter, spawnMe, tick, World, MAPS, THREE, openWeapons, drawWeapons, show, fire, emit, lock, leave, PLAYER } });
+if (location.hostname === 'localhost') Object.assign(globalThis, { dev: { post, get G() { return G; }, W, S, cam, R, scam, keys, mouse, enter, spawnMe, tick, World, MAPS, THREE, openWeapons, drawWeapons, show, fire, emit, lock, leave, PLAYER } });

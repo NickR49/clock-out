@@ -1,5 +1,6 @@
 // Hand-painted look: brushy canvas textures, soft-stepped toon shading and a warm rim light.
 import * as THREE from 'three';
+import { lit } from './pbr.js';
 
 export function rng(seed) { let s = seed >>> 0; return () => ((s = Math.imul(s ^ s >>> 15, 1 | s), s ^= s + Math.imul(s ^ s >>> 7, 61 | s), (s ^ s >>> 14) >>> 0) / 4294967296); }
 const css = (c, k = 1) => { const r = new THREE.Color(c); r.convertLinearToSRGB(); return `rgb(${[r.r, r.g, r.b].map(v => Math.max(0, Math.min(255, v * 255 * k)) | 0)})`; };
@@ -84,21 +85,8 @@ const ART = {
   gravel(g, n, R, c) { strokes(g, n, R, c, 100, .2); for (let i = 0; i < 700; i++) { g.globalAlpha = .5; g.fillStyle = css(c, .55 + R()); g.beginPath(); g.ellipse(R() * n, R() * n, 5 + R() * 9, 4 + R() * 7, R() * 3, 0, 7); g.fill(); } g.globalAlpha = 1; },
 };
 
-const ramp = (() => { // soft three-step falloff, the heart of the illustrated look
-  const d = new Uint8Array(64); for (let i = 0; i < 64; i++) { const x = i / 63, s = (a, b) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); }; d[i] = 255 * (.12 + .38 * s(.04, .2) + .5 * s(.42, .66)); }
-  const t = new THREE.DataTexture(d, 64, 1, THREE.RedFormat); t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; return t;
-})();
-export function toon(opt, rim = .35) {
-  const m = new THREE.MeshToonMaterial({ gradientMap: ramp, ...opt });
-  m.onBeforeCompile = s => {
-    s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', `
-      float rimAmt = pow(1.0 - clamp(dot(normalize(vViewPosition), normal), 0.0, 1.0), 3.0);
-      outgoingLight += (diffuseColor.rgb * .6 + .25) * rimAmt * ${rim.toFixed(2)};
-      #include <opaque_fragment>`);
-  };
-  m.customProgramCacheKey = () => 'rim' + rim.toFixed(2);
-  return m;
-}
+/** plain painted material for people and props, lit by the map's light probes */
+export function toon(opt) { return lit(new THREE.MeshStandardMaterial({ roughness: .72, metalness: 0, ...opt })); }
 const cache = new Map();
 /** surface('brick', 0xaa5533, metresPerTile) */
 export function surface(kind, color = 0xffffff, size = 4, extra = {}) {
@@ -120,7 +108,7 @@ const skinCache = new Map();
 export function skinMats(id, team, env) {
   const key = id + (id === 'team' ? team : '');
   if (skinCache.has(key)) return skinCache.get(key);
-  const metal = (color, r = .42, m = .75, map = null) => new THREE.MeshStandardMaterial({ color, roughness: r, metalness: m, map, envMap: env, envMapIntensity: 1.1 });
+  const metal = (color, r = .42, m = .75, map = null) => lit(new THREE.MeshStandardMaterial({ color, roughness: r, metalness: m, map }));
   const art = (draw, r = .45, m = .35) => { const t = tex(canvas(256, draw, 5)); t.repeat.set(4, 4); return metal(0xffffff, r, m, t); };
   const blobs = cols => (g, n, R) => { g.fillStyle = cols[0]; g.fillRect(0, 0, n, n); for (let i = 0; i < 60; i++) { g.fillStyle = cols[1 + i % (cols.length - 1)]; const x = R() * n, y = R() * n, a = 14 + R() * 30, b = 9 + R() * 18, q = R() * 3; for (const ox of [-n, 0, n]) for (const oy of [-n, 0, n]) { g.beginPath(); g.ellipse(x + ox, y + oy, a, b, q, 0, 7); g.fill(); } } };
   const steel = metal(0x7a8087), dark = metal(0x3c4046, .55, .6), wood = metal(0x8a4f27, .6, .05);
