@@ -80,7 +80,7 @@ function validMatch(m) {
 async function loadMap(id) {
   loading('Building the ' + MAPS[id].name.toLowerCase()); await new Promise(r => setTimeout(r, 40));
   for (const e of G.ents.values()) e.hide(); G.world?.dispose();
-  const w = G.world = new World(id, R); await w.load(); w.scene.add(vm); G.fx = new Fx(); w.scene.add(G.fx.group); $('nums').replaceChildren(); $('tags').replaceChildren(); $('marks').replaceChildren();
+  const w = G.world = new World(id, R); await w.load(); w.scene.add(vm); G.fx = new Fx(w); w.scene.add(G.fx.group); $('nums').replaceChildren(); $('tags').replaceChildren(); $('marks').replaceChildren();
   for (const p of w.packs) { p.mesh = makePack(p.kind); p.mesh.position.set(p.x, p.y, p.z); w.scene.add(p.mesh); }
   G.nades = []; G.flags = null; G.world.point = w.def.point;
   if (G.m.mode === 'ctf') G.flags = [0, 1].map(t => { const f = makeFlag(t); w.scene.add(f); return f; });
@@ -125,16 +125,24 @@ function hitBody(o, d, t, max) {
   for (let i = 0; i < 3; i++) { if (Math.abs(D[i]) < 1e-9) { if (O[i] < lo[i] || O[i] > hi[i]) return best; continue; } let p = (lo[i] - O[i]) / D[i], q = (hi[i] - O[i]) / D[i]; if (p > q) [p, q] = [q, p]; a = Math.max(a, p); b = Math.min(b, q); if (a > b) return best; }
   return { t: a, head: false };
 }
+/** a point on the held weapon, placed in the world where it appears on screen: the hands use a narrower lens than the world */
+function lens(at) { const v = vcam.worldToLocal(W.gun.localToWorld(at.clone())), k = Math.tan(cam.fov * Math.PI / 360) / Math.tan(vcam.fov * Math.PI / 360); v.x *= k; v.y *= k; return cam.localToWorld(v); }
 function muzzleOf(e) {
-  if (e === G.me && W.gun) { const v = vcam.worldToLocal(W.gun.localToWorld(W.gun.userData.tip.clone())), k = Math.tan(cam.fov * Math.PI / 360) / Math.tan(vcam.fov * Math.PI / 360); v.x *= k; v.y *= k; return cam.localToWorld(v); } // the hands use a narrower lens than the world
+  if (e === G.me && W.gun) return lens(W.gun.userData.tip);
   if (e.body?.gun) { e.body.root.updateMatrixWorld(true); return e.body.gun.userData.tip.clone().applyMatrix4(e.body.gun.matrixWorld); } return new V3(e.pos.x, e.eye - .2, e.pos.z);
+}
+/** throws a spent case out of the weapon in your hands */
+function eject(st, later = 0) {
+  const u = W.gun.userData, me = G.me; if (!u.port || (W.ads > .8 && u.scoped)) return; if ((st.shells || u.pump) && !later) { setTimeout(() => G?.fx && !me.dead && W.gun.userData === u && eject(st, 1), 260); return; }
+  const p = lens(u.port), rt = new V3(Math.cos(me.yaw), 0, -Math.sin(me.yaw)), f = aimDir(me.yaw, me.pitch), r = Math.random; p.addScaledVector(f, .02);
+  G.fx.casing(p, rt.multiplyScalar(1.5 + r()).addScaledVector(f, -.3 + r() * .5).add(new V3(me.vel.x, 1.5 + r() * .9, me.vel.z)), st.shells ? 2 : u.pistol ? 1 : 0, me.pos.y);
 }
 function pull() {
   const me = G.me, st = W.st, i = me.slot; if (W.cool > 0 || W.raise > .1 || me.dead) return;
   if (!st.melee) { if (W.reload > 0) { if (!st.shells || !W.ammo[i]) return; W.reload = 0; } if (W.ammo[i] <= 0) { if (!W.dry) sfx.dry(); W.dry = true; startReload(); return; } W.ammo[i]--; }
   W.cool = 60 / st.rpm; me.shots = (me.shots + 1) % 10000; W.swing = st.melee ? 1 : 0; W.bolt = 0; me.safe = 0;
   const spread = spreadNow(), hits = fire(me, st, me.yaw, me.pitch + W.rise, spread);
-  if (st.melee) sfx.swing(); else { sfx.shot(st.snd, st.quiet); G.fx.muzzle(muzzleOf(me), st.quiet ? .06 : .13); const k = st.recoil * (me.crouch ? .75 : 1); W.kick = Math.min(1.6, W.kick + .55 + st.recoil * 9); W.rise += k * .65; me.pitch = clamp(me.pitch + k * .35, -1.5, 1.5); me.yaw += (Math.random() - .5) * k * .7; W.heat = Math.min(1, W.heat + .14); }
+  if (st.melee) sfx.swing(); else { sfx.shot(st.snd, st.quiet); G.fx.muzzle(muzzleOf(me), st.quiet ? .06 : .13, aimDir(me.yaw, me.pitch)); eject(st); const k = st.recoil * (me.crouch ? .75 : 1); W.kick = Math.min(1.6, W.kick + .55 + st.recoil * 9); W.rise += k * .65; me.pitch = clamp(me.pitch + k * .35, -1.5, 1.5); me.yaw += (Math.random() - .5) * k * .7; W.heat = Math.min(1, W.heat + .14); }
   for (const [id, [v, head]] of hits) { const t = G.ents.get(id), dmg = Math.round(v); hurtEvent(id, dmg, me, me.builds[i].gun, head); G.fx.number(new V3(t.pos.x, t.eye + .35, t.pos.z), dmg, head, $('nums')); hitmark(false); head ? sfx.head() : sfx.hit(); }
 }
 const spreadNow = () => { const me = G.me, st = W.st, sp = Math.hypot(me.vel.x, me.vel.z) / PLAYER.speed; return (lerp(st.spread, st.adsSpread, W.ads) * (1 + W.heat * .5)) * (1 + sp * .45) * (me.ground ? 1 : 1.7) * (me.crouch ? .8 : 1); };
@@ -216,7 +224,7 @@ function nades(dt) {
   for (const n of G.nades) {
     n.t -= dt; n.vel.y -= GRAV * .8 * dt;
     for (const a of ['x', 'y', 'z']) { n.pos[a] += n.vel[a] * dt; if (G.world.hit(n.pos.x, n.pos.y - .08, n.pos.z, .08, .16, n.team)) { n.pos[a] -= n.vel[a] * dt; if (Math.abs(n.vel[a]) > 2.5) sfx.bounce(n.pos); n.vel[a] *= -.42; if (a === 'y') { n.vel.x *= .75; n.vel.z *= .75; } } }
-    n.mesh.position.copy(n.pos); n.mesh.rotation.x += n.vel.z * dt * 2; n.mesh.rotation.z -= n.vel.x * dt * 2; if (Math.random() < .35) G.fx.spawn(n.pos.x, n.pos.y + .1, n.pos.z, 0, .5, 0, .035, .35, 0xe8dcc0, .06);
+    n.mesh.position.copy(n.pos); n.mesh.rotation.x += n.vel.z * dt * 2; n.mesh.rotation.z -= n.vel.x * dt * 2; if (Math.random() < .5) G.fx.spawn(n.pos.x, n.pos.y + .1, n.pos.z, 0, .5, 0, .02, .6, 0xe8dcc0, .08);
     if (n.t > 0) continue; n.done = true; G.world.scene.remove(n.mesh); G.fx.boom(n.pos); sfx.boom(n.pos);
     const own = G.ents.get(n.own); for (const t of G.ents.values()) {
       const c = new V3(t.pos.x, t.pos.y + .9, t.pos.z), d = c.distanceTo(n.pos); if (d > 5.5 || t.dead || !G.world.clear(new V3(n.pos.x, n.pos.y + .15, n.pos.z), c)) continue;
@@ -307,7 +315,7 @@ function sample(e, t, x, y, z, yaw, pitch, hp, fl, slot, shots) { // store one r
   slot = clamp(num(slot) | 0, 0, 2); if (slot !== e.slot || e.dirty) { e.slot = slot; e.dirty = false; e.body?.hold(e.builds[slot]); }
   shots = num(shots) | 0; if (e.shots >= 0 && shots !== e.shots && !dead) { const n = Math.min(3, (shots - e.shots + 10000) % 10000); for (let i = 0; i < n; i++) shotFx(e, stats(e.builds[slot]), true); } e.shots = shots;
 }
-function shotFx(e, st, trace) { e.swing = 1; const p = muzzleOf(e); if (st.melee) { sfx.swing(e.pos); return; } sfx.shot(st.snd, st.quiet, e.pos); if (!st.quiet) G.fx.muzzle(p, .3); if (!trace) return; const o = new V3(e.pos.x, e.eye, e.pos.z); for (let i = 0; i < Math.min(4, st.pellets || 1); i++) { const s = st.pellets > 1 ? .05 : .015, d = aimDir(e.yaw + (Math.random() - .5) * s, e.pitch + (Math.random() - .5) * s), w = G.world.ray(o, d, 120), end = o.clone().addScaledVector(d, w.t); if (!st.quiet) G.fx.tracer(p, end); if (w.n) G.fx.impact(end, w.n); } }
+function shotFx(e, st, trace) { e.swing = 1; const p = muzzleOf(e); if (st.melee) { sfx.swing(e.pos); return; } sfx.shot(st.snd, st.quiet, e.pos); G.fx.muzzle(p, st.quiet ? .08 : .3, aimDir(e.yaw, e.pitch)); if (!trace) return; const o = new V3(e.pos.x, e.eye, e.pos.z); for (let i = 0; i < Math.min(4, st.pellets || 1); i++) { const s = st.pellets > 1 ? .05 : .015, d = aimDir(e.yaw + (Math.random() - .5) * s, e.pitch + (Math.random() - .5) * s), w = G.world.ray(o, d, 120), end = o.clone().addScaledVector(d, w.t); if (!st.quiet) G.fx.tracer(p, end); if (w.n) G.fx.impact(end, w.n); } }
 function receive() {
   const here = new Set([G.me.id]); G.votes[G.me.id] = G.vote; if (!G.vote) delete G.votes[G.me.id];
   for (const { id, me, p } of G.link.peers()) {
@@ -461,4 +469,4 @@ function showEnd() { const m = G.m; $('endTitle').textContent = m.win < 0 ? 'A d
 loading('Calling the crew'); await loadPeople();
 setCrew(); show('home'); if (!canPlayOnline() || /claude/.test(location.hostname + document.referrer)) { $('hostBtn').disabled = true; $('msg').textContent = 'Online matches do not work on this page, only practice does.'; }
 document.fonts?.load('40px "Passion One"').catch(() => {}); loading(null); frame();
-if (location.hostname === 'localhost') Object.assign(globalThis, { dev: { post, vcam, frame: dt => { camera(dt); viewmodel(dt); draw(dt); }, makeGun, Body, viewArms, menuEnv, get G() { return G; }, W, S, cam, R, scam, keys, mouse, enter, spawnMe, tick, World, MAPS, THREE, openWeapons, drawWeapons, show, fire, emit, lock, leave, PLAYER } });
+if (location.hostname === 'localhost') Object.assign(globalThis, { dev: { post, vcam, frame: dt => { camera(dt); viewmodel(dt); draw(dt); }, makeGun, Body, viewArms, menuEnv, get G() { return G; }, W, S, cam, R, scam, keys, mouse, enter, spawnMe, tick, World, MAPS, THREE, openWeapons, drawWeapons, show, fire, pull, stats, emit, lock, leave, PLAYER } });

@@ -172,6 +172,15 @@ def painted(name, base, panels, seed, chip=.5, size=2, under='#6d6a66'):
     save(name, c, seam * .55 + lip * .12 + bolt * .5 - chips * .07 + f * .02, .42 + f * .2 + h * .08 + chips * .1 + (1 - seam) * .4 + shade * .2, chips * .85, .7, size_m=size)
 
 
+def clean():
+    """Powder coated sheet as kept by people in white coats: faint orange peel, a few wipes and scuffs."""
+    f, g, h = fbm(311, 3, 60, 1.2), fbm(312, 60, 500, .4), fbm(313, 2, 10, 1.3)
+    s = np.clip(scratches(314, 50), 0, 1)
+    c = np.ones((N, N, 3)) * rgb('#dcdcd8') * (.93 + f * .1 - s * .06)[..., None]
+    c = mix(c, c * rgb('#cfcabc'), ss(.58, .85, h) * .5)
+    save('clean', c, g * .06 + f * .03 - s * .04, .34 + f * .16 + s * .14 + g * .05, .02 * f, .5, size_m=2)
+
+
 def rust():
     f, g, h = fbm(41, 4, 200, .9), fbm(42, 2, 12, 1.3), fbm(43, 40, 500, .3)
     t = np.clip(f * .7 + g * .5 - .1, 0, 1)
@@ -295,7 +304,7 @@ def cloth():
 
 ALL = {
     'brick': brick, 'floor': lambda: concrete('floor', '#8d877e', True, 200, True), 'concrete': lambda: concrete('concrete', '#8c8c88', False, 220, False),
-    'panel': lambda: painted('panel', '#d2d2ce', 2, 240, .55), 'enamel': lambda: painted('enamel', '#d6d6d2', 0, 260, .35),
+    'clean': clean, 'panel': lambda: painted('panel', '#d2d2ce', 2, 240, .55), 'enamel': lambda: painted('enamel', '#d6d6d2', 0, 260, .35),
     'rust': rust, 'steel': steel, 'planks': lambda: planks('planks', '#9c7450', 8, 280), 'subway': subway, 'terrazzo': terrazzo, 'labtile': labtile,
     'gravel': gravel, 'tread': tread, 'hazard': hazard, 'cloth': cloth,
 }

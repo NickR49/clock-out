@@ -8,7 +8,7 @@ import numpy as np
 
 # texture set -> metres covered by one repeat
 TILE = {'brick': 2, 'floor': 4, 'concrete': 4, 'panel': 3, 'enamel': 2, 'rust': 2, 'steel': 2, 'planks': 2, 'subway': 2, 'terrazzo': 2.4, 'labtile': 3,
-        'gravel': 2, 'tread': 1, 'hazard': 1.6, 'cloth': 1}
+        'gravel': 2, 'clean': 2, 'tread': 1, 'hazard': 1.6, 'cloth': 1}
 
 
 def rot(axis, a):

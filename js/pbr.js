@@ -58,7 +58,7 @@ const LIGHT = `
 
 /** Adds the shared lighting to a MeshStandardMaterial. kind: 'baked' for the building, 'live' for anything that moves. */
 export function lit(m, kind = 'live', opt = {}) {
-  m.defines = { ...m.defines, ...(kind === 'baked' ? { BAKED: 1 } : {}), ...(opt.floor ? { FLOOR: 1 } : {}), ...(opt.paint ? { PAINT: 1 } : {}), ...(opt.gun ? { GUN: 1 } : {}) };
+  m.defines = { ...m.defines, ...(kind === 'baked' ? { BAKED: 1 } : {}), ...(opt.floor ? { FLOOR: 1 } : {}), ...(opt.paint ? { PAINT: 1 } : {}), ...(opt.gun ? { GUN: 1 } : {}), ...(opt.tint ? { TINT: 1 } : {}) };
   m.onBeforeCompile = s => {
     Object.assign(s.uniforms, U, m.userData.u);
     s.vertexShader = s.vertexShader
@@ -66,6 +66,9 @@ export function lit(m, kind = 'live', opt = {}) {
       .replace('#include <color_vertex>', `#include <color_vertex>
         #ifdef BAKED
           vColor.rgb = pow(color.rgb, vec3(2.2)); vLm = lmuv;
+        #endif
+        #ifdef TINT
+          vColor.rgb = pow(color.rgb, vec3(2.2));
         #endif
         #if defined(PAINT) || defined(GUN)
           vColor.rgb = pow(color.rgb, vec3(2.2)); vSurf = surf; vRest = position; vRestN = normal;
@@ -121,7 +124,7 @@ export function lit(m, kind = 'live', opt = {}) {
       .replace('#include <lights_fragment_maps>', LIGHT);
     opt.patch?.(s);
   };
-  m.customProgramCacheKey = () => 'lit' + kind + (opt.floor ? 'f' : '') + (opt.paint ? 'p' : '') + (opt.gun ? 'g' : '') + (opt.key || '');
+  m.customProgramCacheKey = () => 'lit' + kind + (opt.floor ? 'f' : '') + (opt.paint ? 'p' : '') + (opt.gun ? 'g' : '') + (opt.tint ? 't' : '') + (opt.key || '');
   return m;
 }
 

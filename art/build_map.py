@@ -257,7 +257,7 @@ def sky(strength, image=None, color='#8899aa'):
         bg.inputs[0].default_value = (*lin(color), 1)
 
 
-def view(cam, out, w=960, h=560, samples=48, fov=80):
+def view(cam, out, w=800, h=467, samples=16, fov=80):
     from mathutils import Vector
     s = bpy.context.scene
     c = bpy.data.cameras.new('cam')
@@ -278,6 +278,7 @@ def view(cam, out, w=960, h=560, samples=48, fov=80):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('map')
+    ap.add_argument('--props', action='store_true')
     ap.add_argument('--view', type=int, nargs='*')
     ap.add_argument('--bake', action='store_true')
     ap.add_argument('--size', type=int, default=2048)
@@ -286,6 +287,15 @@ def main():
     bpy.ops.wm.read_factory_settings(use_empty=True)
     lay = json.load(open(f'/tmp/layout/{a.map}.json'))
     mod = importlib.import_module('map_' + a.map)
+    if a.props:   # things that move, drawn with the same textures but lit while playing
+        import bake
+        w, groups = bake.Writer(), []
+        for name, make in mod.PROPS.items():
+            q = Kit(3)
+            make(q)
+            print(name, sum(len(f) - 2 for c in q.charts for f in c['F']), 'triangles')
+            groups += [dict(g, of=name) for g in bake.pack_groups(w, q.charts, 1e9)]
+        return bake.write(ROOT / 'assets' / 'models' / f'{a.map}.bin.gz', dict(groups=groups), w)
     k = Kit(7)
     k.G = sys.modules[__name__]
     parts = [Part(p) for p in lay['parts']]
