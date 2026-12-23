@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { TEAMS, PLAYER, GUNS, SKINS, MODES, PART_NAMES, stats, build, pack, unpack } from './data.js';
 import { World, MAPS, GRAV } from './world.js';
 import { Post, QUALITY } from './post.js';
+import { loadImage } from './pbr.js';
 import { makeFlag, makePack, makeGrenade } from './models.js';
 import { makeGun } from './guns.js';
 import { Body, viewArms, loadPeople, LOOKS } from './people.js';
@@ -35,12 +36,9 @@ let menuEnv;
 }
 const stage = new THREE.Scene(); stage.environment = menuEnv; const scam = new THREE.PerspectiveCamera(32, 1, .05, 60), pivot = new THREE.Group(), crew = new THREE.Group(); let crewBodies = [];
 {
-  const c = document.createElement('canvas'); c.width = c.height = 1024; const g = c.getContext('2d'); g.fillStyle = '#dd9b33'; g.fillRect(0, 0, 1024, 1024); g.fillStyle = '#e9b04a';
-  for (let i = 0; i < 18; i++) { const a = i / 18 * 6.283; g.beginPath(); g.moveTo(512, 512); g.arc(512, 512, 800, a, a + .175); g.fill(); }
-  const gr = g.createRadialGradient(512, 512, 60, 512, 512, 560); gr.addColorStop(0, '#ffe9a8b0'); gr.addColorStop(1, '#b5642000'); g.fillStyle = gr; g.fillRect(0, 0, 1024, 1024);
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; const m = new THREE.Mesh(new THREE.PlaneGeometry(26, 26), new THREE.MeshBasicMaterial({ map: t, toneMapped: false })); m.position.set(0, 1, -7); stage.add(m); stage.userData.back = m;
-  const fl = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 2.7, .3, 48), toon({ color: 0x5f4634 })); fl.position.y = -.15; fl.receiveShadow = true; crew.add(fl);
-  stage.add(new THREE.HemisphereLight(0xfff0d8, 0x9a6a3c, 1.8)); const d = new THREE.DirectionalLight(0xffe9c8, 2.8); d.position.set(3, 5, 4); d.castShadow = true; d.shadow.mapSize.set(1024, 1024); d.shadow.normalBias = .03; Object.assign(d.shadow.camera, { left: -3, right: 3, top: 3, bottom: -3 }); stage.add(d, pivot, crew);
+  loadImage('menu.webp', true).then(t => { t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; stage.background = t; stage.backgroundIntensity = 1.15; }); stage.background = new THREE.Color(0x3a2c20);
+  const fl = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 2.7, .3, 48), toon({ color: 0x3a3230, roughness: .35, metalness: .4 })); fl.position.y = -.15; fl.receiveShadow = true; crew.add(fl);
+  stage.add(new THREE.HemisphereLight(0xffe8cc, 0x6a4a30, .8)); const rim = new THREE.DirectionalLight(0xffa860, 5.5); rim.position.set(-4, 3.4, -4.5); const cool = new THREE.DirectionalLight(0x8ab8ff, 1.6); cool.position.set(-5, 2, 3); stage.add(rim, cool); const d = new THREE.DirectionalLight(0xffe4c0, 3.4); d.position.set(3, 5, 4); d.castShadow = true; d.shadow.mapSize.set(1024, 1024); d.shadow.normalBias = .03; Object.assign(d.shadow.camera, { left: -3, right: 3, top: 3, bottom: -3 }); stage.add(d, pivot, crew);
 }
 function setCrew() {
   crewBodies.forEach(b => crew.remove(b.root)); const mk = (t, st, w, x, z, ry) => { const b = new Body(t, st); b.hold(w); b.root.position.set(x, 0, z); b.root.rotation.y = ry; crew.add(b.root); return b; };
@@ -400,6 +398,14 @@ function draw(dt) {
 
 /* ---------- main loop ---------- */
 let last = now(), spin = 0;
+/** Keeps play smooth on slower machines: draws fewer pixels when frames run late, and wins them back when there is time to spare. */
+const pace = { sum: 0, n: 0, calm: 0, hold: 0 };
+function keepPace(real) {
+  if (real > .3 || document.hidden) { pace.sum = pace.n = 0; return; } pace.sum += real; pace.n++; pace.hold -= real; if (pace.sum < 1.2) return;
+  const f = pace.n / pace.sum, was = post.fit; pace.sum = pace.n = 0;
+  if (f < 48 && was > .5) { post.fit = Math.max(.5, was * Math.max(.75, Math.sqrt(f / 56))); pace.calm = 0; pace.hold = 25; } else if (f > 57 && was < 1 && pace.hold <= 0 && ++pace.calm > 4) { post.fit = Math.min(1, was + .08); pace.calm = 0; }
+  if (post.fit !== was) resize();
+}
 function tick(paint) {
   const t = now(), dt = Math.min(.05, t - last), real = Math.min(1, t - last); last = t;
   if (G?.world && G.mapId && !G.loading) {
@@ -409,7 +415,7 @@ function tick(paint) {
     if (G.state === 'play') playMe(dt); else if (G.state === 'dead') { me.vel.y -= GRAV * dt; me.vel.x *= Math.exp(-dt * 3); me.vel.z *= Math.exp(-dt * 3); G.world.move(me, dt, .36, 1); me.body.root.position.copy(me.pos); me.body.root.rotation.y = me.yaw; me.body.pose(dt, { f: 0, s: 0, pitch: 0, ground: true, crouch: false, dead: true }); if (t - G.diedAt > 1.8 && !G.pending) { G.pending = true; openWeapons('Choose your weapons', ''); } }
     if (G.pending) deployLabel(); nades(dt); trains(dt); remotes(dt); camera(dt); if (G.state === 'play') { viewmodel(dt); me.body.pose(dt, { f: -Math.sin(me.yaw) * me.vel.x - Math.cos(me.yaw) * me.vel.z, s: Math.cos(me.yaw) * me.vel.x - Math.sin(me.yaw) * me.vel.z, pitch: me.pitch, ground: me.ground, crouch: me.crouch, dead: false, swing: 1 - W.swing }); }
     G.fx.update(dt, cam, innerWidth, innerHeight); publish(); if (!paint) return; $('hud').hidden = !(G.state === 'play' || G.state === 'dead') || (panel && panel !== null); hud(dt); if (!$('hud').hidden) marks();
-    if (panel !== 'weapons') { draw(dt); return; }
+    if (panel !== 'weapons') { if (G.state === 'play') keepPace(real); draw(dt); return; }
   }
   if (paint) drawStage(dt);
 }
@@ -419,7 +425,8 @@ function drawStage(dt) {
   scam.setViewOffset(w, h, side ? -w * pw / 2 : 0, side ? (gun ? h * .2 : 0) : h * .31, w, h);
   if (gun) { scam.position.set(0, 0, 2 / Math.min(1, w * (1 - pw) / h / .95)); scam.lookAt(0, 0, 0); pivot.rotation.set(.12, Math.PI / 2 + Math.sin(spin * .55) * .55, 0); }
   else { scam.position.set(0, 1.25, 5.4 / Math.min(1, w * (1 - pw) / h / .75)); scam.lookAt(0, .95, 0); crewBodies.forEach((b, i) => { b.pose(dt, { f: 0, s: 0, pitch: Math.sin(spin * 1.3 + i * 2) * .04 - .04, ground: true, crouch: false }); }); }
-  stage.userData.back.rotation.z = spin * .02; post.render(stage, scam, { dt: .016, exposure: 1 });
+  if (stage.background?.isTexture) { const t = stage.background, k = w / h / (t.image.width / t.image.height); t.repeat.set(Math.min(1, k), Math.min(1, 1 / k)); t.offset.set((1 - t.repeat.x) * (.5 + Math.sin(spin * .06) * .06), (1 - t.repeat.y) / 2); }
+  post.render(stage, scam, { dt: .016, exposure: 1 });
 }
 function frame() { requestAnimationFrame(frame); tick(true); }
 // a background tab stops drawing, so a worker keeps the match alive for everyone else
@@ -440,7 +447,7 @@ document.querySelectorAll('[data-go]').forEach(b => { b.onclick = () => { from =
 $('sback').onclick = () => show(G ? 'pause' : 'home'); $('pResume').onclick = () => { show(null); lock(); }; $('pSettings').onclick = () => show('settings'); $('pWeapons').onclick = () => openWeapons('Change weapons', 'Changes apply the next time you respawn.'); $('pLeave').onclick = $('eLeave').onclick = $('wback').onclick = leave;
 $('copy').onclick = async () => { try { await navigator.clipboard.writeText(G.code); $('copy').textContent = 'Copied'; setTimeout(() => { $('copy').textContent = 'Copy'; }, 1500); } catch { getSelection().selectAllChildren($('codeShow')); } };
 for (const [id, fmt] of [['sens', v => v.toFixed(2)], ['fov', v => v + '°'], ['vol', v => Math.round(v * 100) + '%']]) { const i = $(id), o = i.nextElementSibling, f = () => { S[id] = +i.value; o.textContent = fmt(S[id]); if (id === 'vol') volume(S.vol); }; i.value = S[id]; i.oninput = () => { f(); save(); }; f(); }
-$('quality').value = S.quality; $('quality').onchange = e => { S.quality = e.target.value; save(); post.build(S.quality); resize(); };
+$('quality').value = S.quality; $('quality').onchange = e => { S.quality = e.target.value; save(); post.fit = 1; post.build(S.quality); resize(); };
 
 function openWeapons(title, sub) { slot = 1; $('wtitle').textContent = title; $('wsub').textContent = sub; show('weapons'); $('wback').hidden = !G; drawWeapons(); deployLabel(); if (G) document.exitPointerLock?.(); }
 function deployLabel() {

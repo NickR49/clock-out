@@ -52,8 +52,8 @@ export class Fx {
   muzzle(p, size = .28, dir) {
     const s = size * (.85 + Math.random() * .4), quiet = size < .1;
     if (!quiet) {
-      this.add({ pos: p, size: s * 2.5, life: .045, color: 0xffd9a0, k: 9, pic: FLASH + (Math.random() * 4 | 0), add: 1, fade: 9 }); this.add({ pos: p, size: s * 4.5, life: .07, color: 0xff9440, k: .9, pic: GLOW, add: 1 });
-      if (dir) { this.add({ pos: p.clone().addScaledVector(dir, s * 1.1), size: s * .9, life: .04, color: 0xffc070, k: 8, pic: TONGUE, add: 1, along: dir.clone().multiplyScalar(s * 3), fade: 9 }); this.sparks(p, dir, 3, 7, .6); }
+      this.add({ pos: p, size: s * 2.5, life: .045, color: 0xffb060, k: 5, pic: FLASH + (Math.random() * 4 | 0), add: 1, fade: 9 }); this.add({ pos: p, size: s * 4.5, life: .07, color: 0xff9440, k: .9, pic: GLOW, add: 1 });
+      if (dir) { this.add({ pos: p.clone().addScaledVector(dir, s * 1.1), size: s * .9, life: .04, color: 0xffa04a, k: 5, pic: TONGUE, add: 1, along: dir.clone().multiplyScalar(s * 3), fade: 9 }); this.sparks(p, dir, 3, 7, .6); }
       this.stage?.flash(p.clone().add(V(0, .06, 0)), 26, 0xffb868, .06);
     }
     for (let i = 0; i < 2; i++) this.add({ pos: p, vel: (dir ? dir.clone().multiplyScalar(1.4 - i * .7) : V()).add(V(rnd(.15), .25, rnd(.15))), size: s * .5, grow: s * 3.4, life: .45 + Math.random() * .4, color: 0xd9d4cc, k: quiet ? .1 : .2, pic: Math.random() * 4 | 0, spin: rnd(1) });
@@ -85,7 +85,7 @@ export class Fx {
     this.soft.geometry.instanceCount = n; for (const x of [a, c, d, e]) { x.clearUpdateRanges(); x.addUpdateRange(0, n * x.itemSize); x.needsUpdate = true; }
     for (const m of this.shells) { if (!m.list.length) { m.count = 0; continue; } m.list = m.list.filter(q => (q.life -= dt) > 0); m.list.forEach((q, i) => {
       if (!q.still) { q.vel.y -= 13 * dt; q.pos.addScaledVector(q.vel, dt); q.q.premultiply(new THREE.Quaternion().setFromAxisAngle(q.ax, q.w * dt)); if (q.pos.y < q.floor + .012 && q.vel.y < 0) { q.pos.y = q.floor + .012; if (q.vel.y > -.7) { q.still = true; q.q.setFromEuler(new THREE.Euler(0, Math.random() * 6, Math.PI / 2)); } q.vel.y *= -.38; q.vel.x *= .55; q.vel.z *= .55; q.w *= .6; } }
-      H.position.copy(q.pos); H.quaternion.copy(q.q); H.scale.setScalar(Math.min(1.25, q.life * 3)); H.updateMatrix(); m.setMatrixAt(i, H.matrix); }); m.count = m.list.length; m.instanceMatrix.needsUpdate = true; }
+      H.position.copy(q.pos); H.quaternion.copy(q.q); H.scale.setScalar(Math.min(1, q.life * 3)); H.updateMatrix(); m.setMatrixAt(i, H.matrix); }); m.count = m.list.length; m.instanceMatrix.needsUpdate = true; }
     for (const n of this.nums) { if (n.life <= 0) continue; n.life -= dt; n.p.y += dt * 1.1; const v = n.p.clone().project(cam); if (n.life <= 0 || v.z > 1) { n.el.style.opacity = 0; continue; } n.el.style.opacity = Math.min(1, n.life * 3); n.el.style.transform = `translate(${(v.x + 1) * w / 2 + n.dx}px,${(1 - v.y) * h / 2}px)`; }
   }
 }

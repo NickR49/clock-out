@@ -83,7 +83,7 @@ def forearm(watch=False):
     sleeve = warp(limb((0, 0, .13), (0, .01, .46), .046, .072), folds(.009, .055, (.3, .2, 1), 2.4, 9))
     L = [Layer(skin, '#c98e63', .62, tris=700, tint=arm_tint), Layer(roll, TEAM, .86, team=True, tris=1500, cloth=1), Layer(sleeve, TEAM, .86, team=True, tris=2600, cloth=1)]
     if watch:
-        L += [Layer(shell(skin, .003, .003, slab((0, 0, .055), (0, 0, 1), .011)), PAD, .6, tris=300), Layer(limb((0, .03, .055), (0, .041, .055), .0195, .0185), '#9a9488', .3, .9, tris=300), Layer(limb((0, .036, .055), (0, .0432, .055), .015, .015), '#16323a', .12, .2, tris=160)]
+        L += [Layer(shell(skin, .003, .003, slab((0, 0, .055), (0, 0, 1), .011)), PAD, .6, tris=300), Layer(both(limb((0, .0, .055), (0, .07, .055), .0195, .0185), slab((0, .0365, .055), (0, 1, 0), .0045), k=.0015), '#9a9488', .3, .9, tris=500), Layer(both(limb((0, .0, .055), (0, .07, .055), .0152, .0152), slab((0, .0385, .055), (0, 1, 0), .0034), k=.0008), '#16323a', .1, .1, tris=260)]
     return L
 
 

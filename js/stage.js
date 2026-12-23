@@ -4,9 +4,9 @@ import { U, blank3, lit, texSet, loadImage, unpackFile, stream, spreadOut } from
 
 /** How each place is lit while playing. sun must match the numbers the light map was baked with. */
 export const LOOKS_LIKE = {
-  factory: { sun: [6.6, 4.75, 2.95], dir: [.55, 1, .35], sky: 1.5, exposure: .82, wet: 1, mirror: 0, shaft: [1, .74, .46], shaftK: .014, haze: 0xc8a888, hazeK: .0022, indoor: 0, fill: 1.4, env: [[0, 3, 0], [20, 3, 0], [-20, 3, 0], [36, 2, 0], [-36, 2, 0]] },
-  metro: { sun: [0, 0, 0], dir: [.12, 1, .08], sky: 0, exposure: .82, wet: .0, mirror: 0, haze: 0xb8a888, hazeK: .0045, indoor: 1, fill: 1.1, trains: true, env: [[0, 3, 2], [18, 3, 12.6], [-18, 3, -12.6], [30, 6.5, 0], [-30, 6.5, 0], [41, 6.5, 0], [-41, 6.5, 0]] },
-  facility: { sun: [0, 0, 0], dir: [.12, 1, .08], sky: 0, exposure: .82, wet: 0, mirror: 0, haze: 0xa8d0c8, hazeK: .0035, indoor: 1, fill: 1.1, water: -.4, env: [[7, 3, 0], [-7, 3, 0], [25, 3, 12], [-25, 3, -12], [25, 3, -15], [-25, 3, 15], [0, 3, 20], [0, 3, -20], [37, 2, 0], [-37, 2, 0]] },
+  factory: { sun: [6.6, 4.75, 2.95], dir: [.55, 1, .35], sky: 1.5, exposure: .82, wet: 1, gloss: .74, mirror: 0, shaft: [1, .74, .46], shaftK: .014, haze: 0xc8a888, hazeK: .0022, indoor: 0, fill: 1.4, env: [[0, 3, 0], [20, 3, 0], [-20, 3, 0], [36, 2, 0], [-36, 2, 0]] },
+  metro: { sun: [0, 0, 0], dir: [.12, 1, .08], sky: 0, exposure: .82, wet: 0, gloss: .5, mirror: 0, haze: 0xb8a888, hazeK: .0045, indoor: 1, fill: 1.1, trains: true, env: [[0, 3, 2], [18, 3, 12.6], [-18, 3, -12.6], [30, 6.5, 0], [-30, 6.5, 0], [41, 6.5, 0], [-41, 6.5, 0]] },
+  facility: { sun: [0, 0, 0], dir: [.12, 1, .08], sky: 0, exposure: .82, wet: 0, gloss: .46, mirror: 0, haze: 0xa8d0c8, hazeK: .0035, indoor: 1, fill: 1.1, water: -.4, env: [[7, 3, 0], [-7, 3, 0], [25, 3, 12], [-25, 3, -12], [25, 3, -15], [-25, 3, 15], [0, 3, 20], [0, 3, -20], [37, 2, 0], [-37, 2, 0]] },
 };
 const V = (...a) => new THREE.Vector3(...a);
 
@@ -17,7 +17,7 @@ export class Stage {
     const { scene, look } = this, [{ head, bytes }, lm] = await Promise.all([unpackFile(`maps/${this.id}.bin.gz`), loadImage(`maps/${this.id}.webp`)]);
     lm.wrapS = lm.wrapT = THREE.ClampToEdgeWrapping; lm.anisotropy = 4; this.trash.push(lm); U.lm.value = lm; U.lmK.value = head.lm * look.fill;
     this.probes(head.probes, bytes);
-    U.indoor.value = look.indoor; U.wet.value = look.wet; U.mirY.value = look.mirror ?? -999;
+    U.indoor.value = look.indoor; U.wet.value = look.wet; U.gloss.value = look.gloss; U.mirY.value = look.mirror ?? -999;
     const names = [...new Set(head.groups.map(g => g.set))].filter(s => s !== 'glow'), tex = Object.fromEntries(await Promise.all(names.map(async s => [s, await texSet(s)])));
     const mats = {}, mat = s => mats[s] ||= s === 'glow' ? this.glow() : lit(new THREE.MeshStandardMaterial({ ...tex[s], roughness: 1, metalness: 1, vertexColors: true, normalScale: new THREE.Vector2(1.15, 1.15) }), 'baked', { floor: s === 'floor' || s === 'terrazzo' || s === 'labtile' });
     for (const g of head.groups) {
@@ -40,6 +40,7 @@ export class Stage {
     if (own.ring) { own.ring.position.y = 7.4; scene.add(own.ring); this.move.push((t) => { own.ring.rotation.y = t * .35; own.ring.position.y = 7.4 + Math.sin(t * .7) * .25; }); }
     if (look.water) for (const z of [9.5, -9.5]) {
       const w = new THREE.Mesh(new THREE.PlaneGeometry(28, 2.84), lit(new THREE.MeshStandardMaterial({ color: 0x0d4a42, roughness: .04, metalness: .1, transparent: true, opacity: .74, normalMap: ripples(), normalScale: new THREE.Vector2(.32, .32) }), 'live', { key: 'water', patch: s => { s.fragmentShader = s.fragmentShader.replace('vec3 mapN = texture2D( normalMap, vNormalMapUv ).xyz * 2.0 - 1.0;', 'vec2 wq = vWorld.xz * .42; vec3 mapN = texture2D(normalMap, wq + vec2(time * .031, time * .012)).xyz + texture2D(normalMap, wq * 1.7 - vec2(time * .022, -time * .027)).xyz - 1.;'); } }));
+      const uv = w.geometry.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 28, uv.getY(i) * 2.84); // square ripples
       w.rotation.x = -Math.PI / 2; w.position.set(0, look.water, z); w.receiveShadow = true; w.renderOrder = 1; scene.add(w); this.trash.push(w.geometry, w.material);
     }
     for (const p of def?.b.parts || []) if (p.t === 'pane') {

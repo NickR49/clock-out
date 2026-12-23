@@ -467,12 +467,12 @@ def light(G, lay, part):
             for z in (0, 12.6):
                 y = 8.2 if z == 0 else 7.5
                 if x < 21 or z == 0:
-                    G.lamp('AREA', (x * s, y, z * s), '#ffe6c4', 1000, (4, .3), rot=(0, -1, 0))
-                    G.lamp('AREA', (x * s, y + .3, z * s), '#ffdfb4', 420, (4, .3), rot=(0, 1, 0))
+                    G.lamp('AREA', (x * s, y, z * s), '#fff0dc', 1000, (4, .3), rot=(0, -1, 0))
+                    G.lamp('AREA', (x * s, y + .3, z * s), '#ffe8cc', 420, (4, .3), rot=(0, 1, 0))
         for z in (-12.6, 12.6):
             G.lamp('AREA', (29 * s, 3.5, z), '#ffdcae', 320, (9, 2), rot=(0, -1, 0))
         G.lamp('AREA', (29 * s, 3.5, 0), '#ffdcae', 260, (9, 2), rot=(0, -1, 0))
-        G.lamp('AREA', (41 * s, 8.4, 0), '#ffe6c4', 260, (5, 9), rot=(0, -1, 0))
+        G.lamp('AREA', (41 * s, 8.4, 0), '#fff0dc', 260, (5, 9), rot=(0, -1, 0))
 
 
 PROPS = {'train': train}

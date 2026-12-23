@@ -9,12 +9,12 @@ const white = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
 export const U = {
   shR: { value: blank3 }, shG: { value: blank3 }, shB: { value: blank3 }, shLo: { value: new THREE.Vector3() }, shInv: { value: new THREE.Vector3(1, 1, 1) }, shK: { value: 6 },
   lm: { value: white }, lmK: { value: 3 }, envK: { value: 1 }, time: { value: 0 }, indoor: { value: 0 },
-  mir: { value: null }, mirM: { value: new THREE.Matrix4() }, mirY: { value: -999 }, wet: { value: 0 },
+  mir: { value: null }, mirM: { value: new THREE.Matrix4() }, mirY: { value: -999 }, wet: { value: 0 }, gloss: { value: .74 },
 };
 
 const PARS = `
   uniform mediump sampler3D shR, shG, shB; uniform vec3 shLo, shInv; uniform float shK, envK, lmK, time, indoor;
-  uniform sampler2D lm; uniform sampler2D mir; uniform mat4 mirM; uniform float mirY, wet;
+  uniform sampler2D lm; uniform sampler2D mir; uniform mat4 mirM; uniform float mirY, wet, gloss;
   varying vec3 vWorld;
   float lum(vec3 c) { return dot(c, vec3(.2126, .7152, .0722)); }
   /* irradiance arriving at a point for a given direction, from the probe grid */
@@ -113,7 +113,7 @@ export function lit(m, kind = 'live', opt = {}) {
         #endif
         #ifdef FLOOR
           float pn = noise2(vWorld.xz * .21 + 7.) * .62 + noise2(vWorld.xz * .83) * .28 + noise2(vWorld.xz * 3.1) * .1;
-          roughnessFactor *= .74; puddle = abs(vWorld.y - mirY) < .06 ? smoothstep(.57, .63, pn) * wet : 0.; float damp = abs(vWorld.y - mirY) < .06 ? smoothstep(.45, .6, pn) * wet : 0.;
+          roughnessFactor *= gloss; puddle = abs(vWorld.y - mirY) < .06 ? smoothstep(.57, .63, pn) * wet : 0.; float damp = abs(vWorld.y - mirY) < .06 ? smoothstep(.45, .6, pn) * wet : 0.;
           diffuseColor.rgb *= 1. - .5 * damp; roughnessFactor = mix(mix(roughnessFactor, roughnessFactor * .62, damp), .06, puddle);
         #endif
         #include <normal_fragment_maps>

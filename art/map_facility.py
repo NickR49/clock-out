@@ -396,7 +396,7 @@ def light(G, lay, part):
         G.lamp('AREA', (x, 9.8, z), '#fff0da', 1300, (2.2, 2.2), rot=(0, -1, 0))
     for p in lay['parts']:
         if p.get('k') == 'glow' and p.get('d') == 6:
-            G.lamp('AREA', (p['x'], 10.5, p['z']), '#f0fff8', 1000, (.8, 5.8), rot=(0, -1, 0))
+            G.lamp('AREA', (p['x'], 10.5, p['z']), '#f0fff8', 1500, (.8, 5.8), rot=(0, -1, 0))
     for s in (1, -1):
         G.lamp('AREA', (24 * s, 6.3, 0), '#ffd2a0' if s > 0 else '#bcd8ff', 260, (11, 4), rot=(0, -1, 0))
         G.lamp('AREA', (37 * s, 4.2, 0), '#f0fff8', 160, (3, 9), rot=(0, -1, 0))

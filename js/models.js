@@ -1,27 +1,41 @@
 // Flags, pickups and grenades.
 import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { TEAMS } from './data.js';
-import { toon, bake, glow } from './paint.js';
+import { toon, bake, canvas, tex, glow } from './paint.js';
 
-const V = (x, y, z) => new THREE.Vector3(x, y, z);
+const mats = {}, mat = (color, roughness = .6, metalness = 0) => mats[[color, roughness, metalness]] ||= toon({ color, roughness, metalness, vertexColors: true });
+const put = (geo, m, x, y, z, rx = 0, ry = 0, rz = 0) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.rotation.set(rx, ry, rz); return o; };
+const block = (x, y, z, w, h, d, m, r = .012, ...rot) => put(new RoundedBoxGeometry(w, h, d, 3, Math.min(r, w / 2.1, h / 2.1, d / 2.1)), m, x, y, z, ...rot);
+const rod = (x, y, z, r, l, m, axis = 'y', n = 16) => put(new THREE.CylinderGeometry(r, r, l, n), m, x, y, z, axis === 'z' ? Math.PI / 2 : 0, 0, axis === 'x' ? Math.PI / 2 : 0);
+const lathe = (pts, m, x = 0, y = 0, z = 0, n = 28) => put(new THREE.LatheGeometry(pts.map(p => new THREE.Vector2(...p)), n), m, x, y, z);
+const solid = g => { bake(g); g.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } }); return g; };
 
-const tones = {}; const flat = (c, rim = .5) => tones[c + '_' + rim] ||= toon({ color: c, vertexColors: true }, rim);
-function capsule(a, b, r, r2, mat) { // tapered limb between two points
-  const d = V().subVectors(b, a), l = d.length(), g = new THREE.Group(), q = new THREE.Quaternion().setFromUnitVectors(V(0, 1, 0), d.clone().normalize());
-  const c = new THREE.Mesh(new THREE.CylinderGeometry(r2, r, l, 14), mat); c.position.copy(a).addScaledVector(d, .5); c.quaternion.copy(q); g.add(c);
-  for (const [p, k] of [[a, r], [b, r2]]) { const s = new THREE.Mesh(new THREE.SphereGeometry(k, 14, 10), mat); s.position.copy(p); g.add(s); } return g;
+/** the crew banner: a cog for Rust, a bolt of lightning in a ring for Cobalt */
+function banner(team) {
+  return tex(canvas(512, (g, n) => {
+    const c = TEAMS[team].css; g.fillStyle = c; g.fillRect(0, 0, n, n); g.fillStyle = 'rgba(0,0,0,.24)'; g.fillRect(0, 0, n, n * .1); g.fillRect(0, n * .9, n, n * .1); g.fillStyle = '#f3e6c8'; g.fillRect(0, n * .1, n, n * .022); g.fillRect(0, n * .878, n, n * .022);
+    g.translate(n / 2, n / 2); g.beginPath(); if (team) g.arc(0, 0, n * .27, 0, 7); else for (let i = 0; i < 48; i++) { const a = (i + .5) / 48 * 6.2832, r = n * (i % 6 < 3 ? .29 : .225); g.lineTo(Math.cos(a) * r, Math.sin(a) * r); } g.closePath(); g.fill();
+    g.fillStyle = c; if (team) { g.beginPath(); for (const [x, y] of [[.05, -.21], [-.12, .04], [-.01, .04], [-.05, .21], [.12, -.05], [.01, -.05]]) g.lineTo(x * n, y * n); g.fill(); } else { g.beginPath(); g.arc(0, 0, n * .1, 0, 7); g.fill(); }
+    g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = .06; g.fillStyle = '#000'; for (let i = 0; i < n; i += 4) { g.fillRect(i, 0, 2, n); g.fillRect(0, i, n, 2); } g.globalAlpha = 1;
+  }, 5));
 }
-const ball = (x, y, z, rx, ry, rz, mat) => { const m = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 14), mat); m.position.set(x, y, z); m.scale.set(rx, ry, rz); return m; };
-const block = (x, y, z, w, h, d, mat, rx = 0, ry = 0, rz = 0) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); m.position.set(x, y, z); m.rotation.set(rx, ry, rz); return m; };
-
 export function makeFlag(team) {
-  const g = new THREE.Group(), pole = new THREE.Mesh(new THREE.CylinderGeometry(.035, .035, 2.6, 10), flat(0x5a4330)), knob = ball(0, 2.62, 0, .07, .07, .07, flat(0xe0b040)); pole.position.y = 1.3; g.add(pole, knob);
-  const cloth = new THREE.Mesh(new THREE.PlaneGeometry(1.1, .75, 10, 4), toon({ color: TEAMS[team].color, side: THREE.DoubleSide, emissive: TEAMS[team].color, emissiveIntensity: .35 }, .3)); cloth.geometry.translate(.57, 0, 0); cloth.position.y = 2.15; g.add(cloth); g.userData.cloth = cloth; g.traverse(o => { if (o.isMesh) o.castShadow = true; }); return g;
+  const g = new THREE.Group(), wood = mat(0x6a4a30, .5), brass = mat(0xd8a040, .28, 1), post = new THREE.Group(); post.add(rod(0, 1.32, 0, .028, 2.6, wood), lathe([[0, .15], [.018, .12], [.05, .06], [.028, .015], [.045, 0], [.03, -.03], [0, -.03]], brass, 0, 2.63), rod(0, 2.53, 0, .036, .05, brass), rod(0, 1.72, 0, .036, .05, brass), rod(0, .05, 0, .036, .12, brass)); g.add(solid(post));
+  const cloth = new THREE.Mesh(new THREE.PlaneGeometry(1.15, .78, 22, 8), toon({ map: banner(team), side: THREE.DoubleSide, roughness: .85, emissive: TEAMS[team].color, emissiveIntensity: .22 })); cloth.geometry.translate(.6, 0, 0); cloth.position.y = 2.12; cloth.castShadow = true; g.add(cloth); g.userData.cloth = cloth; return g;
 }
 export function makePack(kind) {
-  const g = new THREE.Group();
-  if (kind === 'health') g.add(block(0, .22, 0, .5, .36, .3, flat(0xf0ead8)), block(0, .22, -.153, .24, .08, .01, flat(0xc23b2b)), block(0, .22, -.153, .08, .24, .01, flat(0xc23b2b)), block(0, .22, .153, .24, .08, .01, flat(0xc23b2b)), block(0, .22, .153, .08, .24, .01, flat(0xc23b2b)), block(0, .44, 0, .2, .06, .06, flat(0x8a5a3a)));
-  else g.add(block(0, .2, 0, .5, .34, .3, flat(0x66703f)), block(0, .39, 0, .54, .06, .34, flat(0x4c542f)), block(0, .22, -.153, .3, .1, .01, flat(0xe0b040)), block(0, .22, .153, .3, .1, .01, flat(0xe0b040)));
-  bake(g); g.traverse(o => { if (o.isMesh) o.castShadow = true; }); return g;
+  const g = new THREE.Group(), steel = mat(0xb9b4aa, .3, 1), dark = mat(0x2c2a28, .5);
+  if (kind === 'health') {
+    const white = mat(0xe9e4d6, .38), red = mat(0xc4301f, .4); g.add(block(0, .13, 0, .52, .2, .3, white, .045), block(0, .315, 0, .52, .17, .3, white, .045), block(0, .23, 0, .5, .03, .285, dark));
+    for (const s of [1, -1]) { g.add(block(0, .23, s * .152, .22, .066, .012, red, .006), block(0, .23, s * .152, .066, .22, .012, red, .006)); for (const x of [-.18, .18]) g.add(block(x, .23, s * .152, .045, .07, .02, steel, .006)); } g.add(block(0, .405, 0, .17, .055, .055, red, .006, 0, 0, 0), block(0, .405, 0, .055, .056, .17, red, .006)); g.add(put(new THREE.TorusGeometry(.07, .014, 8, 20, Math.PI), dark, 0, .4, 0));
+  } else {
+    const olive = mat(0x66703f, .55), lid = mat(0x4c542f, .55), brass = mat(0xe0a848, .26, 1); g.add(block(0, .19, 0, .5, .32, .28, olive, .025), block(0, .37, 0, .54, .07, .32, lid, .02)); for (const y of [.1, .27]) g.add(block(0, y, 0, .515, .022, .295, olive, .008)); for (const x of [-.262, .262]) g.add(block(x, .33, 0, .02, .1, .07, steel, .006)); g.add(put(new THREE.TorusGeometry(.075, .012, 8, 20, Math.PI), steel, 0, .4, 0));
+    for (const s of [1, -1]) { g.add(block(0, .19, s * .143, .3, .11, .008, mat(0xe6b43a, .6), .003)); for (let i = 0; i < 5; i++) { const x = -.1 + i * .05; g.add(rod(x, .178, s * .15, .013, .06, brass, 'y', 12), put(new THREE.ConeGeometry(.012, .034, 12), brass, x, .225, s * .15)); } }
+  }
+  const out = solid(g), halo = new THREE.Mesh(new THREE.RingGeometry(.4, .46, 40), glow(kind === 'health' ? 0xff6a50 : 0xffc040, 1.6)); halo.rotation.x = -Math.PI / 2; halo.position.y = -.08; out.add(halo); return out;
 }
-export function makeGrenade() { const g = new THREE.Group(); g.add(ball(0, 0, 0, .085, .095, .085, flat(0x55613a)), block(0, .1, 0, .05, .05, .05, flat(0x8d979b)), block(.045, .07, 0, .015, .12, .03, flat(0x8d979b), 0, 0, -.3)); bake(g); g.traverse(o => { if (o.isMesh) o.castShadow = true; }); return g; }
+export function makeGrenade() {
+  const g = new THREE.Group(), green = mat(0x4c5a34, .5), steel = mat(0xa8a49a, .32, 1); g.add(lathe([[0, -.1], [.045, -.096], [.07, -.075], [.08, -.03], [.08, .02], [.068, .06], [.035, .085], [0, .085]], green)); for (const y of [-.045, 0, .045]) g.add(put(new THREE.TorusGeometry(y ? .074 : .08, .006, 6, 24), green, 0, y, 0, Math.PI / 2));
+  g.add(rod(0, .1, 0, .026, .05, steel), block(.02, .13, 0, .07, .02, .024, steel, .006), block(.075, .075, 0, .01, .12, .024, steel, .004, 0, 0, .22), put(new THREE.TorusGeometry(.024, .004, 6, 18), steel, -.045, .115, 0)); return solid(g);
+}
