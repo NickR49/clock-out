@@ -5,6 +5,7 @@ A cartoon first person team shooter that runs in the browser. Two teams, Rust an
 - **Modes:** team deathmatch, king of the hill, capture the flag
 - **Online:** one player hosts and shares a five character code. Up to 6v6, with bots filling empty places
 - **Weapons:** nine guns modelled on real ones, each with attachments its real counterpart takes. You pick a primary and secondary before the match and again every time you are knocked out
+- **Grenades:** frag, smoke or stun, two per life. Hold G to aim, let go to throw, right click to put it away. Ammo boxes refill them
 
 ## Play it
 

@@ -96,3 +96,8 @@ export function viewArms(gun, body) {
   }
   return g;
 }
+
+/** a hand and forearm for throwing with. Whatever is held goes at the origin */
+export function throwArm(team) {
+  const g = new THREE.Group(), m = hand('handR', team), a = hand('armR', team); m.rotation.set(-.35, .25, 0); m.updateMatrix(); g.add(m); const w = m.userData.wrist.clone().applyMatrix4(m.matrix); a.position.copy(w); a.quaternion.setFromUnitVectors(V(0, 0, 1), V(.16, -.36, .4).sub(w).normalize()); g.add(a); return g;
+}

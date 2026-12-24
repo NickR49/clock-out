@@ -14,14 +14,14 @@ export class Fx {
     this.A = { a: at('a', 4), c: at('c', 4), d: at('d', 4), e: at('e', 2) };
     this.soft = new THREE.Mesh(g, new THREE.ShaderMaterial({
       uniforms: { ...U, atlas: { value: atlas() }, fogK: { value: this.stage?.look.hazeK || 0 } }, depthWrite: false, transparent: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
-      vertexShader: `attribute vec4 a, c, d; attribute vec2 e; varying vec2 vUv; varying vec4 vC; varying float vAdd; varying vec3 vP;
+      vertexShader: `attribute vec4 a, c, d; attribute vec2 e; varying vec2 vUv; varying vec4 vC; varying float vAdd; varying vec3 vP; varying vec3 vQ;
         void main() { // a: place and size, c: colour and strength, d: stretch direction and turn, e: picture and add
           vec4 mv = viewMatrix * vec4(a.xyz, 1.); vec2 p = position.xy; float l = length(d.xyz);
           if (l > 0.) { vec3 s = (viewMatrix * vec4(d.xyz, 0.)).xyz; vec3 side = normalize(cross(s, mv.xyz) + 1e-5); mv.xyz += s * p.y + side * p.x * a.w; }
           else { float k = cos(d.w), z = sin(d.w); mv.xy += mat2(k, z, -z, k) * p * a.w; }
-          vUv = (vec2(mod(e.x, 4.), 3. - floor(e.x / 4.)) + uv) / 4.; vC = c; vAdd = e.y; vP = a.xyz; gl_Position = projectionMatrix * mv; }`,
-      fragmentShader: `uniform sampler2D atlas; uniform mediump sampler3D shR, shG, shB; uniform vec3 shLo, shInv; uniform float shK; varying vec2 vUv; varying vec4 vC; varying float vAdd; varying vec3 vP;
-        void main() { vec4 t = texture2D(atlas, vUv); float al = t.a * min(vC.a, 1.); vec3 u = (vP - shLo) * shInv; vec3 L = vec3(texture(shR, u).x, texture(shG, u).x, texture(shB, u).x);
+          vUv = (vec2(mod(e.x, 4.), 3. - floor(e.x / 4.)) + uv) / 4.; vC = c; vAdd = e.y; vQ = vec3(uv - .5, e.x); vP = a.xyz; gl_Position = projectionMatrix * mv; }`,
+      fragmentShader: `uniform sampler2D atlas; uniform mediump sampler3D shR, shG, shB; uniform vec3 shLo, shInv; uniform float shK; varying vec2 vUv; varying vec4 vC; varying float vAdd; varying vec3 vP; varying vec3 vQ;
+        void main() { vec4 t = texture2D(atlas, vUv); float al = t.a * min(vC.a, 1.); if (vQ.z < 3.5) al *= smoothstep(.5, .3, length(vQ.xy)); /* puffs stacked deep must not show their square */ vec3 u = (vP - shLo) * shInv; vec3 L = vec3(texture(shR, u).x, texture(shG, u).x, texture(shB, u).x);
           vec3 col = vC.rgb * mix(t.rgb * L * L * shK * .32, t.rgb * vC.a, vAdd); if (al < .003) discard; gl_FragColor = vec4(col * al, al * (1. - vAdd)); }` }));
     this.soft.frustumCulled = false; this.soft.renderOrder = 5; this.p = [];
     const hole = decals(); // two bullet holes and a scorch mark
@@ -67,6 +67,9 @@ export class Fx {
     for (let i = 0; i < 14; i++) this.add({ pos: c, vel: V(rnd(7), 3 + Math.random() * 6, rnd(7)), size: .05 + Math.random() * .07, life: 1.3, color: 0x4a423a, k: 1, pic: CHIP + (i & 1), grav: 16, drag: .4, spin: rnd(16), fade: 7, bounce: true });
     const f = this.world?.floorBelow(p.x, p.y + .3, p.z, .02); if (f > p.y - 1.2) this.mark(2, V(p.x, f, p.z), V(0, 1, 0), 2.6 + Math.random() * .6);
   }
+  /** one breath of a smoke cloud r metres wide */
+  cloud(p, r, n = 1) { for (let i = 0; i < n; i++) { const a = Math.random() * 6.283, d = Math.sqrt(Math.random()) * r * .72; this.add({ pos: V(p.x + Math.cos(a) * d, p.y + .7 + Math.random() * 1.7, p.z + Math.sin(a) * d), vel: V(rnd(.25), .08 + Math.random() * .12, rnd(.25)), size: 3.6 + Math.random() * 1.4, grow: .35, life: 3 + Math.random() * 1.2, color: pick([0xe8e8e4, 0xd6d8d6, 0xc8cccb]), k: .92, pic: Math.random() * 4 | 0, drag: .5, spin: rnd(.25), fade: 4 }); this.p.at(-1).c.multiplyScalar(2.1); } }
+  bang(p) { this.stage?.flash(p.clone().add(V(0, .5, 0)), 700, 0xf4f8ff, .16); this.add({ pos: p, size: 7, life: .12, color: 0xf4f8ff, k: 9, pic: GLOW, add: 1 }); this.add({ pos: p, size: 2.6, life: .08, color: 0xffffff, k: 12, pic: FLASH, add: 1 }); this.sparks(p, V(0, 1, 0), 26, 9, 1.2); for (let i = 0; i < 7; i++) this.add({ pos: p, vel: V(rnd(1.4), .5 + Math.random(), rnd(1.4)), size: .5, grow: 1.1, life: 1 + Math.random() * .7, color: 0xe6e6e2, k: .4, pic: i & 3, spin: rnd(1) }); }
   ring(p, color, r = 5) { const c = V(p.x, p.y + .25, p.z); for (let i = 0; i < 44; i++) { const a = i / 44 * 6.283; this.add({ pos: c.clone().add(V(Math.cos(a) * r * .4, 0, Math.sin(a) * r * .4)), vel: V(Math.cos(a) * r * 1.5, .8 + Math.random(), Math.sin(a) * r * 1.5), size: .22, life: .5 + Math.random() * .3, color, k: 3, pic: GLOW, add: 1 }); } this.stage?.flash(c.add(V(0, 1.4, 0)), 90, color, .35); }
   /** a spent case. kind 0 rifle, 1 pistol, 2 shotgun. scale makes up for the narrower lens the held weapon is drawn with */
   casing(p, vel, kind, floor) { const m = this.shells[kind]; if (m.list.length >= 40) m.list.shift(); m.list.push({ pos: p.clone(), vel, q: new THREE.Quaternion().setFromEuler(new THREE.Euler(rnd(3), rnd(3), Math.PI / 2)), ax: V(rnd(), rnd(), rnd()).normalize(), w: 14 + Math.random() * 18, floor: floor ?? this.world?.floorBelow(p.x, p.y, p.z, .02) ?? 0, life: 5 }); }

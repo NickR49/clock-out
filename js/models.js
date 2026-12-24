@@ -35,7 +35,13 @@ export function makePack(kind) {
   }
   const out = solid(g), halo = new THREE.Mesh(new THREE.RingGeometry(.4, .46, 40), glow(kind === 'health' ? 0xff6a50 : 0xffc040, 1.6)); halo.rotation.x = -Math.PI / 2; halo.position.y = -.08; out.add(halo); return out;
 }
-export function makeGrenade() {
+const nadeTop = (g, y, steel) => g.add(rod(0, y, 0, .026, .05, steel), block(.02, y + .03, 0, .07, .02, .024, steel, .006), block(.062, y - .035, 0, .01, .13, .024, steel, .004, 0, 0, .12), put(new THREE.TorusGeometry(.024, .004, 6, 18), steel, -.045, y + .015, 0));
+export function makeGrenade(kind = 'frag') {
+  if (kind !== 'frag') {
+    const g = new THREE.Group(), steel = mat(0xa8a49a, .32, 1), body = kind === 'smoke' ? mat(0x7d8a80, .5) : mat(0x33363a, .38, .7), band = kind === 'smoke' ? mat(0xe9e4d6, .5) : mat(0x3f8fd0, .45);
+    g.add(lathe([[0, -.105], [.05, -.105], [.056, -.098], [.056, .066], [.05, .074], [.02, .078], [0, .078]], body), rod(0, .035, 0, .0575, .024, band, 'y', 24)); if (kind === 'stun') { const hole = mat(0x0c0d0e, .9); for (let i = 0; i < 6; i++) for (const y of [-.06, -.015]) { const a = i / 6 * 6.283 + (y > -.03 ? .52 : 0); g.add(put(new THREE.CylinderGeometry(.012, .012, .004, 12), hole, Math.cos(a) * .0565, y, Math.sin(a) * .0565, Math.PI / 2, 0, Math.PI / 2 - a, 0)); } } else g.add(rod(0, -.07, 0, .0575, .012, band, 'y', 24));
+    nadeTop(g, .092, steel); return solid(g);
+  }
   const g = new THREE.Group(), green = mat(0x4c5a34, .5), steel = mat(0xa8a49a, .32, 1); g.add(lathe([[0, -.1], [.045, -.096], [.07, -.075], [.08, -.03], [.08, .02], [.068, .06], [.035, .085], [0, .085]], green)); for (const y of [-.045, 0, .045]) g.add(put(new THREE.TorusGeometry(y ? .074 : .08, .006, 6, 24), green, 0, y, 0, Math.PI / 2));
   g.add(rod(0, .1, 0, .026, .05, steel), block(.02, .13, 0, .07, .02, .024, steel, .006), block(.075, .075, 0, .01, .12, .024, steel, .004, 0, 0, .22), put(new THREE.TorusGeometry(.024, .004, 6, 18), steel, -.045, .115, 0)); return solid(g);
 }

@@ -3,7 +3,13 @@ export const TEAMS = [
   { name: 'Rust', color: 0xb8432f, css: '#c94f38', side: 1 },
   { name: 'Cobalt', color: 0x3d73ad, css: '#4a86c5', side: -1 },
 ];
-export const PLAYER = { hp: 150, speed: 7, respawn: 5, grenadeCd: 10 };
+export const PLAYER = { hp: 150, speed: 7, respawn: 5 };
+/** Thrown by holding G. fuse in seconds, count is how many you carry. The order is the number sent over the network. */
+export const NADES = {
+  frag: { name: 'Pepperpot 67', from: 'M67', kind: 'Frag grenade', fuse: 2, count: 2, radius: 5.5, dmg: 135, about: 'Bounces, then bursts. Walls stop the blast.' },
+  smoke: { name: 'Fogbank 18', from: 'M18', kind: 'Smoke grenade', fuse: 1.5, count: 2, radius: 3.8, lasts: 11, about: 'A thick cloud that nobody can see through, bots included.' },
+  stun: { name: 'Klaxon 84', from: 'M84', kind: 'Stun grenade', fuse: 1.5, count: 2, radius: 13, lasts: 3.2, about: 'Blinds and deafens enemies who can see it. Look away from your own.' },
+};
 
 /* Attachments. Each gun lists the ones its real counterpart takes.
    Multipliers: dmg, recoil, hip (hip-fire spread), aim (aimed spread), range, move, reload, raise (time to aim), rpm.
