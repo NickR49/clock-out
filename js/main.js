@@ -71,7 +71,7 @@ async function enter(kind, code) {
   const humans = link.peers().filter(p => !p.me && p.p?.t !== undefined), c = t => humans.filter(p => p.p.t === t).length, team = c(0) <= c(1) ? 0 : 1;
   const me = G.me = new Ent(link.id, team, Math.random() * LOOKS | 0); me.name = txt(S.name) || 'Player'; me.dead = true; me.shots = 0; G.ents.set(me.id, me);
   link.onLost = why => { leave(); $('msg').textContent = why; };
-  await loadMap(m.map); publish(true); openWeapons('Pick your weapons', 'You are on team ' + TEAMS[team].name + '. ' + MODES[m.mode].help + '.');
+  await loadMap(m.map); publish(true); openWeapons('Pick your team and weapons', MODES[m.mode].help + '.');
 }
 const waitFor = (f, ms, why) => new Promise((ok, bad) => { const t0 = performance.now(), i = setInterval(() => { if (f()) { clearInterval(i); ok(); } else if (performance.now() - t0 > ms) { clearInterval(i); bad(new Error(why)); } }, 60); });
 function validMatch(m) {
@@ -193,7 +193,11 @@ function killed(vic, att, gun, head) {
   feed(a && a !== v ? a : null, (Object.hasOwn(GUNS, gun) ? GUNS[gun].name : Object.hasOwn(ENDS, gun) ? ENDS[gun][0] : 'Grenade') + (head ? ', headshot' : ''), v, a === me || v === me);
 }
 function dieLocal(src, gun) { const me = G.me; putAway(); me.vine = null; W.how = Object.hasOwn(ENDS, gun) ? ENDS[gun][1] : ''; W.killer = src && src !== me ? src : null; G.state = 'dead'; G.diedAt = now(); me.body.root.visible = true; me.ghost.forEach(o => o.userData.m && (o.material = o.userData.m)); W.ads = 0; $('scope').hidden = true; tip(W.killer ? W.killer.name + ' got you with ' + (W.killer.name.endsWith('s') ? 'their ' : 'a ') + (GUNS[W.killer.builds[W.killer.slot].gun].name) : W.how, W.killer ? 2.5 : 4); }
+/** a change of team waits until you come back, unless you have not joined in yet */
+const myTeam = () => G.want ?? G.me.team;
+function joinTeam() { if (G.want !== undefined) { G.me.team = G.want; G.want = undefined; } }
 function spawnMe() {
+  joinTeam();
   const me = G.me, p = G.world.spawnPoint(me.team); me.builds = [myBuild(S.primary), myBuild(S.secondary), myBuild(S.melee)]; me.vine = null; me.held = 0; me.pos.set(p.x, p.y, p.z); me.vel.set(0, 0, 0); me.yaw = p.yaw; me.pitch = 0; me.hp = PLAYER.hp; me.dead = false; me.crouch = false; me.lift = 0; me.safe = now() + 2; me.slot = 0; W.kind = S.nade; W.nades = NADES[W.kind].count; putAway(); W.dazzle = 0; W.rise = 0; me.builds.forEach((b, i) => { W.ammo[i] = stats(b).mag; }); selfBody(); G.state = 'play'; G.pending = false; for (const k in keys) keys[k] = false; show(null); lock();
 }
 
@@ -352,7 +356,8 @@ function splash(p, n) { const y = G.world.def.level; sfx.splash({ x: p.x, y, z: 
 /* ---------- bots, run by the host ---------- */
 function bots(dt) {
   const m = G.m, humans = [...G.ents.values()].filter(e => !e.bot);
-  for (const t of [0, 1]) { const mine = G.bots.filter(b => b.team === t), want = m.bots ? Math.max(0, m.size - humans.filter(h => h.team === t).length) : 0; if (mine.length < want) addBot(t); else if (mine.length > want) { const b = mine[mine.length - 1]; b.hide(); G.ents.delete(b.id); G.bots.splice(G.bots.indexOf(b), 1); } }
+  const on = [0, 1].map(t => humans.filter(h => h.team === t).length), full = Math.max(m.size, ...on); // both sides are filled up to the same number
+  for (const t of [0, 1]) { const mine = G.bots.filter(b => b.team === t), want = m.bots ? full - on[t] : 0; if (mine.length < want) addBot(t); else if (mine.length > want) { const b = mine[mine.length - 1]; b.hide(); G.ents.delete(b.id); G.bots.splice(G.bots.indexOf(b), 1); } }
   for (const b of G.bots) {
     if (b.dead) { if (now() > b.back && m.ph === 'play') spawnBot(b); continue; } if (m.ph !== 'play') { walk(b, dt, 0, 0, false, 0); continue; }
     const st = b.st, eye = new V3(b.pos.x, b.eye, b.pos.z);
@@ -430,6 +435,7 @@ function receive() {
   for (const { id, me, p } of G.link.peers()) {
     if (me || !p || !Array.isArray(p.s)) continue; here.add(id); const team = p.t === 1 ? 1 : 0; let e = G.ents.get(id);
     if (!e) { e = new Ent(id, team, num(p.st, 0, LOOKS - 1) | 0); G.ents.set(id, e); e.show(G.world.scene); e.dead = true; G.seen[id] = Math.max(0, ...(p.e || []).map(v => num(v?.[0], 0, 1e9))); if (G.started < now() - 3) banner(txt(p.n) + ' joined'); }
+    if (e.team !== team) { e.hide(); e.team = team; e.show(G.world.scene); e.dirty = true; if (G.state !== 'choose') banner((txt(p.n) || 'Player') + ' moved to ' + TEAMS[team].name); }
     e.name = txt(p.n) || 'Player'; e.k = num(p.k?.[0]) | 0; e.d = num(p.k?.[1]) | 0; const wk = JSON.stringify(p.w); if (wk !== e.wk) { e.wk = wk; const third = unpack(p.w?.[2]); e.builds = [unpack(p.w?.[0]), unpack(p.w?.[1]), GUNS[third.gun].slot === 3 ? third : build('machete')]; e.dirty = true; } if (p.v && MAPS[p.v]) G.votes[id] = p.v; else delete G.votes[id];
     sample(e, ...p.s);
     if (p.m && !G.host) { const m = validMatch(p.m); if (m) { const keep = G.m; if (Math.abs(keep.el - m.el) < .7 && keep.id === m.id) { m.el = keep.el; } G.m = m; } }
@@ -529,13 +535,13 @@ function tick(paint) {
     if (G.m.id !== G.matchId) { nextMatch(); return; }
     announce(); const me = G.me;
     if (G.state === 'play') playMe(dt); else if (G.state === 'dead') { me.vel.y -= GRAV * dt; me.vel.x *= Math.exp(-dt * 3); me.vel.z *= Math.exp(-dt * 3); G.world.move(me, dt, .36, 1); me.body.root.position.copy(me.pos); me.body.root.rotation.y = me.yaw; me.body.pose(dt, { f: 0, s: 0, pitch: 0, ground: true, crouch: false, dead: true }); if (t - G.diedAt > 1.8 && !G.pending) { G.pending = true; openWeapons('Choose your weapons', ''); } }
-    if (G.pending) deployLabel(); nades(dt); trains(dt); pits(dt); wild(dt); remotes(dt); camera(dt); if (G.state === 'play') { viewmodel(dt); me.body.pose(dt, { f: -Math.sin(me.yaw) * me.vel.x - Math.cos(me.yaw) * me.vel.z, s: Math.cos(me.yaw) * me.vel.x - Math.sin(me.yaw) * me.vel.z, pitch: me.pitch, ground: me.ground, crouch: me.crouch, dead: false, swing: 1 - W.swing }); }
+    if (G.pending) deployLabel(); if (panel === 'weapons') drawTeams(); nades(dt); trains(dt); pits(dt); wild(dt); remotes(dt); camera(dt); if (G.state === 'play') { viewmodel(dt); me.body.pose(dt, { f: -Math.sin(me.yaw) * me.vel.x - Math.cos(me.yaw) * me.vel.z, s: Math.cos(me.yaw) * me.vel.x - Math.sin(me.yaw) * me.vel.z, pitch: me.pitch, ground: me.ground, crouch: me.crouch, dead: false, swing: 1 - W.swing }); }
     G.fx.update(dt, cam, innerWidth, innerHeight); publish(); if (!paint) return; $('hud').hidden = !(G.state === 'play' || G.state === 'dead') || (panel && panel !== null); hud(dt); if (!$('hud').hidden) marks();
     if (panel !== 'weapons') { if (G.state === 'play') keepPace(real); draw(dt); return; }
   }
   if (paint) drawStage(dt);
 }
-async function nextMatch() { G.loading = true; const g = G, me = G.me; me.dead = true; me.k = me.d = 0; for (const b of G.bots) { b.k = b.d = 0; b.dead = true; b.back = now() + .5; } G.state = 'choose'; G.pending = false; G.was = null; G.vote = ''; document.exitPointerLock?.(); await loadMap(G.m.map); if (G !== g) return; G.loading = false; for (const b of G.bots) spawnBot(b); openWeapons('Next match: ' + MAPS[G.m.map].name, MODES[G.m.mode].help + '.'); }
+async function nextMatch() { G.loading = true; joinTeam(); const g = G, me = G.me; me.dead = true; me.k = me.d = 0; for (const b of G.bots) { b.k = b.d = 0; b.dead = true; b.back = now() + .5; } G.state = 'choose'; G.pending = false; G.was = null; G.vote = ''; document.exitPointerLock?.(); await loadMap(G.m.map); if (G !== g) return; G.loading = false; for (const b of G.bots) spawnBot(b); openWeapons('Next match: ' + MAPS[G.m.map].name, MODES[G.m.mode].help + '.'); }
 function drawStage(dt) {
   spin += dt; const w = innerWidth, h = innerHeight, side = w > 560, pw = side ? $('menu').offsetWidth / w : 0, gun = panel === 'weapons'; pivot.visible = gun; crew.visible = !gun;
   scam.setViewOffset(w, h, side ? -w * pw / 2 : 0, side ? (gun ? h * .2 : 0) : h * .31, w, h);
@@ -560,7 +566,7 @@ chips($('sizes'), [2, 3, 4, 5, 6].map(n => [n, n + 'v' + n]), () => S.size, v =>
 $('name').value = S.name; $('name').oninput = e => { S.name = e.target.value; save(); }; $('bots').checked = S.bots; $('bots').onchange = e => { S.bots = e.target.checked; save(); };
 $('soloBtn').onclick = () => enter('solo'); $('hostBtn').onclick = () => enter('host', newCode()); $('joinForm').onsubmit = e => { e.preventDefault(); const c = $('code').value.trim().toUpperCase(); if (c.length !== 5) { $('msg').textContent = 'Codes are five letters or numbers long.'; return; } enter('join', c); };
 document.querySelectorAll('[data-go]').forEach(b => { b.onclick = () => { from = 'home'; if (b.dataset.go === 'weapons') openWeapons('Weapons', 'Your choices are saved for every match.'); else show(b.dataset.go); }; });
-$('sback').onclick = () => show(G ? 'pause' : 'home'); $('pResume').onclick = () => { show(null); lock(); }; $('pSettings').onclick = () => show('settings'); $('pWeapons').onclick = () => openWeapons('Change weapons', 'Changes apply the next time you respawn.'); $('pLeave').onclick = $('eLeave').onclick = $('wback').onclick = leave;
+$('sback').onclick = () => show(G ? 'pause' : 'home'); $('pResume').onclick = () => { show(null); lock(); }; $('pSettings').onclick = () => show('settings'); $('pWeapons').onclick = () => openWeapons('Change team or weapons', 'Changes apply the next time you respawn.'); $('pLeave').onclick = $('eLeave').onclick = $('wback').onclick = leave;
 $('copy').onclick = async () => { try { await navigator.clipboard.writeText(G.code); $('copy').textContent = 'Copied'; setTimeout(() => { $('copy').textContent = 'Copy'; }, 1500); } catch { getSelection().selectAllChildren($('codeShow')); } };
 for (const [id, fmt] of [['sens', v => v.toFixed(2)], ['fov', v => v + '°'], ['vol', v => Math.round(v * 100) + '%']]) { const i = $(id), o = i.nextElementSibling, f = () => { S[id] = +i.value; o.textContent = fmt(S[id]); if (id === 'vol') volume(S.vol); }; i.value = S[id]; i.oninput = () => { f(); save(); }; f(); }
 const binds = controlScreen($('binds'), S.keys, () => { save(); keyNotes(); });
@@ -568,11 +574,22 @@ function keyNotes() { const n = nameOf; $('keynotes').textContent = `To climb, f
 $('keysReset').onclick = () => { Object.assign(S.keys, standard()); save(); binds.draw(); keyNotes(); };
 $('quality').value = S.quality; $('quality').onchange = e => { S.quality = e.target.value; save(); post.fit = 1; post.build(S.quality); resize(); };
 
-function openWeapons(title, sub) { slot = 1; $('wtitle').textContent = title; $('wsub').textContent = sub; show('weapons'); $('wback').hidden = !G; drawWeapons(); deployLabel(); if (G) document.exitPointerLock?.(); }
+function openWeapons(title, sub) { slot = 1; $('wtitle').textContent = title; $('wsub').textContent = sub; show('weapons'); $('wback').hidden = !G; drawTeams(); drawWeapons(); deployLabel(); if (G) document.exitPointerLock?.(); }
+const MOST = 6; // people on one side
+/** who is on which side, with a button to join it */
+function drawTeams() {
+  $('teams').hidden = !G; if (!G) return; const mine = myTeam(), all = [...G.ents.values()], on = [0, 1].map(t => all.filter(e => !e.bot && !e.id.startsWith('bot') && e !== G.me && e.team === t));
+  [...$('teams').querySelectorAll('button')].forEach((b, t) => {
+    const n = all.filter(e => (e.bot || e.id.startsWith('bot')) && e.team === t).length, who = [...(mine === t ? ['You'] : []), ...on[t].map(e => e.name)], line = [who.join(', '), n ? n + (n === 1 ? ' bot' : ' bots') : ''].filter(Boolean).join(' and ') || 'Nobody yet', full = mine !== t && on[t].length >= MOST;
+    const i = b.lastChild, text = full ? 'Full' : line; if (i.textContent !== text) { i.textContent = text; b.title = text; } if (b.disabled !== full) b.disabled = full; if (b.getAttribute('aria-pressed') !== String(mine === t)) b.setAttribute('aria-pressed', mine === t);
+  });
+  setText('teamnote', G.want !== undefined ? 'You switch to ' + TEAMS[mine].name + ' the next time you respawn.' : !G.m.bots && !on[1 - mine].length ? 'Nobody is on the other team yet, and bots are off for this match.' : ''); $('teamnote').hidden = !$('teamnote').textContent;
+}
+$('teams').querySelector('.pick').replaceChildren(...TEAMS.map((T, t) => { const b = el('button', 't' + t); b.type = 'button'; b.append(el('b', '', T.name), el('i')); b.onclick = () => { if (!G || t === myTeam()) return; if (G.state === 'choose') { G.want = undefined; G.me.team = t; } else G.want = t === G.me.team ? undefined : t; sfx.click(); drawTeams(); drawWeapons(); }; return b; }));
 function deployLabel() {
   const b = $('deploy'); if (!G) { b.textContent = 'Done'; b.disabled = false; return; } if (G.state === 'play') { b.textContent = 'Back to the match'; b.disabled = false; return; }
   const left = G.state === 'dead' ? G.me.back - now() : 0; b.disabled = left > 0; const t = left > 0 ? 'Back in ' + Math.ceil(left) : G.state === 'dead' ? 'Respawn' : 'Deploy'; if (b.textContent !== t) b.textContent = t; if (G.state === 'dead') setText('wsub', W.killer ? 'Taken out by ' + W.killer.name + '.' : W.how || '');
-  if (G.link.kind === 'peer' && G.state === 'choose') setText('wsub', 'Join code ' + G.code + '. You are on team ' + TEAMS[G.me.team].name + '. ' + MODES[G.m.mode].help + '.');
+  if (G.link.kind === 'peer' && G.state === 'choose') setText('wsub', 'Join code ' + G.code + '. ' + MODES[G.m.mode].help + '.');
 }
 $('deploy').onclick = () => { save(); if (!G) return show('home'); if (G.state === 'play') { show(null); lock(); } else if (G.m.ph === 'end') showEnd(); else spawnMe(); };
 const TABS = [[1, 'Primary'], [2, 'Secondary'], [3, 'Melee'], [4, 'Grenade']];
@@ -585,7 +602,7 @@ function drawWeapons() {
   const group = (name, note, items, cur, k) => { const f = el('fieldset'), l = el('legend', '', name); if (note) l.append(el('span', '', note)); const c = el('div', 'chips'); for (const [id, label] of items) { const b = el('button', '', label); b.setAttribute('aria-pressed', id === cur); b.onclick = () => set(k, id); c.append(b); } f.append(l, c); return f; };
   $('parts').replaceChildren(...(g.about ? [el('p', 'note', g.about + ` Press ${nameOf('melee')} in a match to draw it.`)] : []), ...Object.entries(g.parts).map(([k, o]) => group(PART_NAMES[k], o[w[k]][1], Object.entries(o).map(([id, q]) => [id, q[0]]), w[k], k)), group('Finish', '', Object.entries(SKINS), w.skin, 'skin'));
   $('gname').textContent = g.name; $('gfrom').textContent = g.kind + ', based on the ' + g.from; bars(stats(w), stats(build(gun)));
-  pivot.clear(); const m = makeGun(w, G ? G.me.team : 0, true), box = new THREE.Box3().setFromObject(m), c = box.getCenter(new V3()), size = box.getSize(new V3()); m.position.sub(c); const h = new THREE.Group(); h.add(m); h.scale.setScalar(.82 / Math.max(size.z, .34)); pivot.add(h);
+  pivot.clear(); const m = makeGun(w, G ? myTeam() : 0, true), box = new THREE.Box3().setFromObject(m), c = box.getCenter(new V3()), size = box.getSize(new V3()); m.position.sub(c); const h = new THREE.Group(); h.add(m); h.scale.setScalar(.82 / Math.max(size.z, .34)); pivot.add(h);
 }
 function drawNades() {
   chips($('slots'), TABS, () => slot, v => { slot = v; drawWeapons(); }); const q = NADES[S.nade];

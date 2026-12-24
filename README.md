@@ -3,7 +3,7 @@
 A cartoon first person team shooter that runs in the browser. Two teams, Rust and Cobalt, fight over a factory, a metro station, an underground facility and a jungle.
 
 - **Modes:** team deathmatch, king of the hill, capture the flag
-- **Online:** one player hosts and shares a five character code. Up to 6v6, with bots filling empty places
+- **Online:** one player hosts and shares a five character code. Up to 6v6. Everyone picks their own team, so friends can play together against bots, which fill the empty places
 - **Weapons:** nine guns modelled on real ones, each with attachments its real counterpart takes. You pick a primary and secondary before the match and again every time you are knocked out
 - **Melee:** a machete or a pipe wrench, on every map, next to your two guns
 - **Grenades:** frag, smoke or stun, two per life. Hold G to aim, let go to throw, right click to put it away (all keys here are the standard ones). Ammo boxes refill them
