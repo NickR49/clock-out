@@ -6,7 +6,7 @@ A cartoon first person team shooter that runs in the browser. Two teams, Rust an
 - **Online:** one player hosts and shares a five character code. Up to 6v6, with bots filling empty places
 - **Weapons:** nine guns modelled on real ones, each with attachments its real counterpart takes. You pick a primary and secondary before the match and again every time you are knocked out
 - **Melee:** a machete or a pipe wrench, on every map, next to your two guns
-- **Grenades:** frag, smoke or stun, two per life. Hold G to aim, let go to throw, right click to put it away. Ammo boxes refill them
+- **Grenades:** frag, smoke or stun, two per life. Hold G to aim, let go to throw, right click to put it away (all keys here are the standard ones). Ammo boxes refill them
 - **The jungle fights back:** crocodiles patrol the river, anacondas rest in the caves and by the great trees, and leaf mats hide pits full of spikes. They harm both teams, and the animals can be shot. Hold W at a vine to climb it
 
 ## Play it
@@ -15,7 +15,7 @@ A cartoon first person team shooter that runs in the browser. Two teams, Rust an
 - `npm install && npm run build` makes `dist/clock-out.html`, a single file that opens with a double-click.
 - Any static web host works too, such as GitHub Pages. There is no server code.
 
-The game needs a keyboard, a mouse and WebGL 2. Controls are listed under Settings.
+The game needs a keyboard, a mouse and WebGL 2. Every control can be changed under Settings and controls, mouse buttons and wheel included.
 
 ## How it is put together
 
@@ -28,6 +28,7 @@ The game needs a keyboard, a mouse and WebGL 2. Controls are listed under Settin
 | `js/guns.js`, `js/people.js`, `js/models.js` | Weapons, characters, and pickups |
 | `js/main.js` | Match flow, movement, shooting, bots, rules, menus and HUD |
 | `js/wildlife.js` | Crocodiles and anacondas |
+| `js/controls.js` | Key and mouse button choices, and the screen that changes them |
 | `js/net.js` | PeerJS hosting and joining |
 | `js/fx.js`, `js/audio.js` | Effects and synthesised sound |
 | `assets/` | Textures, map meshes, light maps and characters |

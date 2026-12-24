@@ -10,6 +10,7 @@ import { toon } from './paint.js';
 import { Fx } from './fx.js';
 import { Beast, WILD, BACK } from './wildlife.js';
 import { sfx, unlock, volume, ear } from './audio.js';
+import { tidy, standard, actionOf, keyName, controlScreen } from './controls.js';
 import { PeerLink, SoloLink, newCode, canPlayOnline } from './net.js';
 
 const $ = i => document.getElementById(i), V3 = THREE.Vector3, clamp = THREE.MathUtils.clamp, lerp = THREE.MathUtils.lerp, now = () => performance.now() / 1000;
@@ -22,6 +23,7 @@ const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls)
 const S = { name: 'Player ' + (100 + Math.random() * 900 | 0), map: 'factory', mode: 'tdm', size: 4, bots: true, sens: 1, fov: 75, vol: .5, quality: 'high', primary: 'kestrel', secondary: 'warden', melee: 'machete', nade: 'frag', builds: {} };
 try { Object.assign(S, JSON.parse(localStorage.getItem('clock-out') || '{}')); } catch { /* storage may be off */ }
 if (!MAPS[S.map]) S.map = 'factory'; if (!QUALITY[S.quality]) S.quality = 'high'; if (!MODES[S.mode]) S.mode = 'tdm'; if (GUNS[S.primary]?.slot !== 1) S.primary = 'kestrel'; if (GUNS[S.secondary]?.slot !== 2) S.secondary = 'warden'; if (GUNS[S.melee]?.slot !== 3) S.melee = 'machete'; if (!Object.hasOwn(NADES, S.nade)) S.nade = 'frag';
+S.keys = tidy(S.keys); const nameOf = id => keyName(S.keys, id);
 const save = () => { try { localStorage.setItem('clock-out', JSON.stringify(S)); } catch { /* fine */ } };
 const myBuild = gun => build(gun, S.builds[gun]);
 
@@ -199,19 +201,29 @@ function spawnMe() {
 const keys = {}, mouse = { l: false, r: false }, canvasEl = $('view'); let locked = false, lockSeen = false;
 async function lock() { $('resume').hidden = true; try { await canvasEl.requestPointerLock(); } catch { /* handled below */ } setTimeout(() => { if (G?.state === 'play' && !locked && !panel) $('resume').hidden = false; }, 350); }
 document.addEventListener('pointerlockchange', () => { locked = document.pointerLockElement === canvasEl; lockSeen ||= locked; if (locked) $('resume').hidden = true; else { mouse.l = mouse.r = false; for (const k in keys) keys[k] = false; if (G?.state === 'play' && !panel) { if (G.m.ph === 'play') show('pause'); } } });
+const down = id => S.keys[id].some(c => c && keys[c]);
+let hop = false; // a jump from something that cannot be held, such as the wheel
+/** a key, mouse button or wheel click during play. Returns false when it is not set to anything */
+function press(code) {
+  const id = actionOf(S.keys, code); if (!id) return false; const first = !keys[code]; keys[code] = true; if (!first) return true; const slots = ['primary', 'secondary', 'melee'];
+  if (id === 'fire') { mouse.l = mouse.click = true; W.dry = false; } else if (id === 'aim') { if (W.arm && !W.arm.go) putAway(); else mouse.r = true; } else if (id === 'jump') hop = true; else if (id === 'reload') startReload(); else if (id === 'grenade') ready();
+  else if (id === 'last') swap(W.last); else if (id === 'next' || id === 'previous') swap((G.me.slot + (id === 'next' ? 1 : 2)) % 3); else if (slots.includes(id)) swap(slots.indexOf(id)); return true;
+}
+function release(code) { keys[code] = false; if (!down('fire')) mouse.l = false; if (!down('aim')) mouse.r = false; if (W.arm && !down('grenade')) W.arm.go = true; if (!down('scores')) $('board').hidden = true; }
+/** the score table also opens while you wait to come back */
+function peek(code) { if (!G || G.state === 'choose' || panel === 'settings' || actionOf(S.keys, code) !== 'scores') return false; if (!keys[code]) { board(); $('board').hidden = false; } keys[code] = true; return true; }
 const active = () => G && G.state === 'play' && !panel && (locked || G.free);
 addEventListener('mousemove', e => { if (!active()) return; const z = W.ads > .3 ? 1 / lerp(1, W.st.zoom, W.ads) : 1, k = .0021 * S.sens * z; G.me.yaw -= clamp(e.movementX, -250, 250) * k; G.me.pitch = clamp(G.me.pitch - clamp(e.movementY, -250, 250) * k, -1.52, 1.52); W.swayX += e.movementX * .00003; W.swayY += e.movementY * .00003; });
-addEventListener('mousedown', e => { if (!active()) return; if (e.button === 0) { mouse.l = true; mouse.click = true; W.dry = false; } if (e.button === 2) { if (W.arm && !W.arm.go) putAway(); else mouse.r = true; } });
-addEventListener('mouseup', e => { if (e.button === 0) mouse.l = false; if (e.button === 2) mouse.r = false; });
+addEventListener('mousedown', e => { const c = 'Mouse' + e.button; if (G && e.button) e.preventDefault(); if (active()) peek(c) || press(c); });
+addEventListener('mouseup', e => { if (G && e.button > 2) e.preventDefault(); release('Mouse' + e.button); }); // side buttons would leave the page
 addEventListener('contextmenu', e => { if (G) e.preventDefault(); });
-addEventListener('wheel', e => { if (active()) swap((G.me.slot + (e.deltaY > 0 ? 1 : 2)) % 3); }, { passive: true });
+addEventListener('wheel', e => { if (!active() || !e.deltaY) return; const c = e.deltaY > 0 ? 'WheelDown' : 'WheelUp'; press(c); keys[c] = false; }, { passive: true });
 addEventListener('keydown', e => {
-  if (e.target.matches?.('input')) return; if (e.code === 'Tab' && G) { e.preventDefault(); if (!e.repeat && G.state !== 'choose') { board(); $('board').hidden = false; } return; }
+  if (e.target.matches?.('input')) return; if (peek(e.code)) { e.preventDefault(); return; }
   if (!active()) { if ((e.code === 'Space' || e.code === 'Enter') && panel === 'weapons' && G && !$('deploy').disabled && !e.repeat && document.activeElement?.tagName !== 'BUTTON') { e.preventDefault(); $('deploy').click(); } return; }
-  if (['Space', 'ControlLeft', 'KeyC'].includes(e.code) || e.ctrlKey) e.preventDefault(); keys[e.code] = true; if (e.repeat) return;
-  if (e.code === 'KeyR') startReload(); if (e.code === 'KeyG' || e.code === 'Digit4') ready(); if (e.code === 'KeyQ') swap(W.last); const d = { Digit1: 0, Digit2: 1, Digit3: 2 }[e.code]; if (d !== undefined) swap(d);
+  if (e.repeat ? actionOf(S.keys, e.code) : press(e.code)) e.preventDefault(); else if (e.ctrlKey) e.preventDefault();
 });
-addEventListener('keyup', e => { keys[e.code] = false; if ((e.code === 'KeyG' || e.code === 'Digit4') && W.arm) W.arm.go = true; if (e.code === 'Tab') $('board').hidden = true; });
+addEventListener('keyup', e => { if (active() && actionOf(S.keys, e.code)) e.preventDefault(); release(e.code); });
 $('resumeBtn').onclick = () => lock();
 const PULL = .24; // seconds from belt to shoulder
 /** takes a grenade in hand. It leaves when the key comes up */
@@ -253,9 +265,9 @@ function walk(e, dt, wx, wz, jump, speed, up = 0) { // shared by the player and 
   if (e.ground && l > .1) { e.stepAt = (e.stepAt || 0) + Math.hypot(v.x, v.z) * dt; if (e.stepAt > 2.3) { e.stepAt = 0; sfx.step(e === G.me ? null : e.pos); } }
 }
 function playMe(dt) {
-  const me = G.me, on = active(), st = W.st, f = on ? (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0) : 0, s = on ? (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0) : 0;
-  const want = on && (keys.KeyC || keys.ControlLeft); if (want) me.crouch = true; else if (me.crouch && !G.world.hit(me.pos.x, me.pos.y + .01, me.pos.z, .35, 1.8, me.team)) me.crouch = false;
-  const sy = Math.sin(me.yaw), cy = Math.cos(me.yaw), vine = me.vine || G.world.climbAt(me.pos, .85), up = !vine || (!me.vine && f > 0 && me.ground && -sy * (vine.x - me.pos.x + vine.dx * .5) - cy * (vine.z - me.pos.z + vine.dz * .5) < .1) ? 0 : f; walk(me, dt, -sy * f + cy * s, -cy * f - sy * s, on && keys.Space, PLAYER.speed * st.move * lerp(1, .6, W.ads), up); keys.Space &&= !me.ground || keys.Space;
+  const me = G.me, on = active(), st = W.st, f = on ? down('forward') - down('back') : 0, s = on ? down('right') - down('left') : 0;
+  const want = on && down('crouch'); if (want) me.crouch = true; else if (me.crouch && !G.world.hit(me.pos.x, me.pos.y + .01, me.pos.z, .35, 1.8, me.team)) me.crouch = false;
+  const sy = Math.sin(me.yaw), cy = Math.cos(me.yaw), vine = me.vine || G.world.climbAt(me.pos, .85), up = !vine || (!me.vine && f > 0 && me.ground && -sy * (vine.x - me.pos.x + vine.dx * .5) - cy * (vine.z - me.pos.z + vine.dz * .5) < .1) ? 0 : f; walk(me, dt, -sy * f + cy * s, -cy * f - sy * s, on && (hop || down('jump')), PLAYER.speed * st.move * lerp(1, .6, W.ads), up); hop = false;
   me.lift = (me.lift || 0) * Math.exp(-dt * 14);
   W.cool -= dt; W.raise = Math.max(0, W.raise - dt); throwing(dt, on); W.rise *= Math.exp(-dt * 7); W.heat = Math.max(0, W.heat - dt * 1.8); W.swing = Math.max(0, W.swing - dt * 3); W.bolt = Math.min(1, W.bolt + dt / Math.max(.09, Math.min(.8, 60 / st.rpm * .8)));
   if (W.reload > 0) { W.reload -= dt; if (W.reload <= 0) { if (st.shells) { W.ammo[me.slot]++; sfx.click(); if (W.ammo[me.slot] < st.mag) W.reload = W.reloadMax; } else W.ammo[me.slot] = st.mag; } }
@@ -456,7 +468,7 @@ function marks() {
 function hud(dt) {
   const m = G.m, me = G.me, koth = m.mode === 'koth'; for (const t of [0, 1]) setText('s' + t, koth ? mmss(MODES.koth.goal - m.sc[t]) : Math.floor(m.sc[t])); setText('clock', mmss(m.left)); setText('goal', m.ph === 'end' ? 'Next match soon' : koth ? 'King of the hill' : m.mode === 'ctf' ? 'First to 3 flags' : 'First to 40');
   const cp = koth && m.pt[1] > .01; $('cap').hidden = !cp; if (cp) { const s = $('cap').firstChild; s.style.width = m.pt[1] * 100 + '%'; s.style.background = TEAMS[m.pt[2] === 1 ? 1 : 0].css; }
-  setText('hp', Math.ceil(me.hp)); $('life').classList.toggle('low', me.hp < 50); const st = W.st; if (st) { setText('ammo', st.melee ? '' : W.reload > 0 && !st.shells ? '...' : W.ammo[me.slot]); setText('mag', st.melee ? '' : '/ ' + st.mag); setText('nade', W.arm ? 'Let go to throw' : W.nades ? `${W.nades} ${NADES[W.kind].kind.replace(' grenade', '').toLowerCase()} (hold G)` : 'No grenades left'); $('dazzle').style.opacity = me.dead ? 0 : Math.min(1, W.dazzle * 1.1); W.dazzle = Math.max(0, W.dazzle - dt / NADES.stun.lasts * (W.dazzle > .75 ? .55 : 1.2)); }
+  setText('hp', Math.ceil(me.hp)); $('life').classList.toggle('low', me.hp < 50); const st = W.st; if (st) { setText('ammo', st.melee ? '' : W.reload > 0 && !st.shells ? '...' : W.ammo[me.slot]); setText('mag', st.melee ? '' : '/ ' + st.mag); setText('nade', W.arm ? 'Let go to throw' : W.nades ? `${W.nades} ${NADES[W.kind].kind.replace(' grenade', '').toLowerCase()} (hold ${nameOf('grenade')})` : 'No grenades left'); $('dazzle').style.opacity = me.dead ? 0 : Math.min(1, W.dazzle * 1.1); W.dazzle = Math.max(0, W.dazzle - dt / NADES.stun.lasts * (W.dazzle > .75 ? .55 : 1.2)); }
   const px = Math.tan(spreadNow()) / Math.tan(cam.fov * Math.PI / 360) * innerHeight / 2; $('cross').style.setProperty('--g', Math.max(3, px) + 'px'); $('cross').style.opacity = me.dead || W.ads > .5 || st?.melee && false ? 0 : 1;
   const fade = (k, id, n) => { if (W[k] > 0 && (W[k] -= dt) <= 0) $(id).style.opacity = 0; }; fade('mark', 'mark'); fade('pain', 'hurt'); fade('dirT', 'dir'); if (bannerT > 0 && (bannerT -= dt) <= 0) $('banner').style.opacity = 0; if (tipT > 0 && (tipT -= dt) <= 0) $('tip').textContent = '';
   if (!$('board').hidden && Math.random() < .1) board();
@@ -539,7 +551,7 @@ try { const w = new Worker(URL.createObjectURL(new Blob(['setInterval(()=>postMe
 /* ---------- menus ---------- */
 let panel = 'home', from = 'home', slot = 1;
 const loading = t => { $('load').hidden = !t; if (t) $('loadmsg').textContent = t; };
-function show(id) { panel = id; $('menu').hidden = !id; for (const s of $('menu').children) s.hidden = s.id !== id; $('menu').scrollTop = 0; $('statcard').hidden = id !== 'weapons'; if (id) { $('resume').hidden = true; $('hud').hidden = true; } if (id === 'pause') { $('invite').hidden = G.link.kind !== 'peer'; $('codeShow').textContent = G.code || ''; } if (id === 'home') setCrew(); }
+function show(id) { panel = id; $('menu').hidden = !id; if (id === 'settings') binds.draw(); for (const s of $('menu').children) s.hidden = s.id !== id; $('menu').scrollTop = 0; $('statcard').hidden = id !== 'weapons'; if (id) { $('resume').hidden = true; $('hud').hidden = true; } if (id === 'pause') { $('invite').hidden = G.link.kind !== 'peer'; $('codeShow').textContent = G.code || ''; } if (id === 'home') setCrew(); }
 const chips = (root, items, get, set) => { root.replaceChildren(...items.map(([id, label]) => { const b = el('button', '', label); b.type = 'button'; b.setAttribute('aria-pressed', get() === id); b.onclick = () => { set(id); save(); chips(root, items, get, set); }; return b; })); };
 function mapCards(root, get, set) { root.replaceChildren(...Object.entries(MAPS).map(([id, m]) => { const b = el('button'), i = el('img'); b.type = 'button'; i.src = globalThis.MAP_ART?.[id] || `img/${id}.jpg`; i.alt = ''; b.append(i, el('b', '', m.name), el('i', '', m.line)); b.setAttribute('aria-pressed', get() === id); b.onclick = () => { set(id); mapCards(root, get, set); }; return b; })); }
 mapCards($('maps'), () => S.map, v => { S.map = v; save(); });
@@ -551,6 +563,9 @@ document.querySelectorAll('[data-go]').forEach(b => { b.onclick = () => { from =
 $('sback').onclick = () => show(G ? 'pause' : 'home'); $('pResume').onclick = () => { show(null); lock(); }; $('pSettings').onclick = () => show('settings'); $('pWeapons').onclick = () => openWeapons('Change weapons', 'Changes apply the next time you respawn.'); $('pLeave').onclick = $('eLeave').onclick = $('wback').onclick = leave;
 $('copy').onclick = async () => { try { await navigator.clipboard.writeText(G.code); $('copy').textContent = 'Copied'; setTimeout(() => { $('copy').textContent = 'Copy'; }, 1500); } catch { getSelection().selectAllChildren($('codeShow')); } };
 for (const [id, fmt] of [['sens', v => v.toFixed(2)], ['fov', v => v + '°'], ['vol', v => Math.round(v * 100) + '%']]) { const i = $(id), o = i.nextElementSibling, f = () => { S[id] = +i.value; o.textContent = fmt(S[id]); if (id === 'vol') volume(S.vol); }; i.value = S[id]; i.oninput = () => { f(); save(); }; f(); }
+const binds = controlScreen($('binds'), S.keys, () => { save(); keyNotes(); });
+function keyNotes() { const n = nameOf; $('keynotes').textContent = `To climb, face a vine and hold ${n('forward')}. ${n('back')} goes down and ${n('jump')} lets go. Esc pauses the game and cannot be changed.`; } keyNotes();
+$('keysReset').onclick = () => { Object.assign(S.keys, standard()); save(); binds.draw(); keyNotes(); };
 $('quality').value = S.quality; $('quality').onchange = e => { S.quality = e.target.value; save(); post.fit = 1; post.build(S.quality); resize(); };
 
 function openWeapons(title, sub) { slot = 1; $('wtitle').textContent = title; $('wsub').textContent = sub; show('weapons'); $('wback').hidden = !G; drawWeapons(); deployLabel(); if (G) document.exitPointerLock?.(); }
@@ -568,14 +583,14 @@ function drawWeapons() {
   $('guns').replaceChildren(...Object.entries(GUNS).filter(([, q]) => q.slot === slot).map(([id, q]) => { const b = el('button'); b.append(el('span', '', q.name), el('i', '', q.kind)); b.setAttribute('aria-pressed', id === gun); b.onclick = () => { S[key] = id; save(); sfx.click(); drawWeapons(); }; return b; }));
   const set = (k, v) => { S.builds[gun] = { ...w, [k]: v }; save(); sfx.click(); drawWeapons(); };
   const group = (name, note, items, cur, k) => { const f = el('fieldset'), l = el('legend', '', name); if (note) l.append(el('span', '', note)); const c = el('div', 'chips'); for (const [id, label] of items) { const b = el('button', '', label); b.setAttribute('aria-pressed', id === cur); b.onclick = () => set(k, id); c.append(b); } f.append(l, c); return f; };
-  $('parts').replaceChildren(...(g.about ? [el('p', 'note', g.about + ' Press 3 in a match to draw it.')] : []), ...Object.entries(g.parts).map(([k, o]) => group(PART_NAMES[k], o[w[k]][1], Object.entries(o).map(([id, q]) => [id, q[0]]), w[k], k)), group('Finish', '', Object.entries(SKINS), w.skin, 'skin'));
+  $('parts').replaceChildren(...(g.about ? [el('p', 'note', g.about + ` Press ${nameOf('melee')} in a match to draw it.`)] : []), ...Object.entries(g.parts).map(([k, o]) => group(PART_NAMES[k], o[w[k]][1], Object.entries(o).map(([id, q]) => [id, q[0]]), w[k], k)), group('Finish', '', Object.entries(SKINS), w.skin, 'skin'));
   $('gname').textContent = g.name; $('gfrom').textContent = g.kind + ', based on the ' + g.from; bars(stats(w), stats(build(gun)));
   pivot.clear(); const m = makeGun(w, G ? G.me.team : 0, true), box = new THREE.Box3().setFromObject(m), c = box.getCenter(new V3()), size = box.getSize(new V3()); m.position.sub(c); const h = new THREE.Group(); h.add(m); h.scale.setScalar(.82 / Math.max(size.z, .34)); pivot.add(h);
 }
 function drawNades() {
   chips($('slots'), TABS, () => slot, v => { slot = v; drawWeapons(); }); const q = NADES[S.nade];
   $('guns').replaceChildren(...Object.entries(NADES).map(([id, n]) => { const b = el('button'); b.append(el('span', '', n.name), el('i', '', n.kind)); b.setAttribute('aria-pressed', id === S.nade); b.onclick = () => { S.nade = id; save(); sfx.click(); drawNades(); }; return b; }));
-  $('parts').replaceChildren(el('p', 'note', q.about), el('p', 'note', `You carry ${q.count}. Hold G to aim, let go to throw, or right click to put it away. Ammo boxes give you more.`));
+  $('parts').replaceChildren(el('p', 'note', q.about), el('p', 'note', `You carry ${q.count}. Hold ${nameOf('grenade')} to aim, let go to throw, or press ${nameOf('aim')} to put it away. Ammo boxes give you more.`));
   $('gname').textContent = q.name; $('gfrom').textContent = q.kind + ', based on the ' + q.from;
   $('bars').replaceChildren(...[['Reach', q.radius, 13, q.radius + ' m'], ['Fuse', q.fuse, 3, q.fuse.toFixed(1) + ' s'], q.dmg ? ['Damage', q.dmg, 150, q.dmg] : ['Lasts', q.lasts, 12, q.lasts + ' s']].map(([n, v, max, t]) => { const d = el('div'), s = el('s'), u = el('u'); u.style.width = clamp(v / max * 100, 3, 100) + '%'; s.append(u); d.append(el('span', '', n), s, el('b', '', t)); return d; }));
   pivot.clear(); const h = new THREE.Group(), m = makeGrenade(S.nade); m.position.y = -.01; h.add(m); h.scale.setScalar(2.3); pivot.add(h);
@@ -591,4 +606,4 @@ function showEnd() { const m = G.m; $('endTitle').textContent = m.win < 0 ? 'A d
 loading('Calling the crew'); await loadPeople();
 setCrew(); show('home'); if (!canPlayOnline() || /claude/.test(location.hostname + document.referrer)) { $('hostBtn').disabled = true; $('msg').textContent = 'Online matches do not work on this page, only practice does.'; }
 document.fonts?.load('40px "Passion One"').catch(() => {}); loading(null); frame();
-if (location.hostname === 'localhost') Object.assign(globalThis, { dev: { post, vcam, frame: dt => { camera(dt); viewmodel(dt); draw(dt); }, makeGun, Body, viewArms, menuEnv, get G() { return G; }, W, S, cam, R, scam, keys, mouse, enter, spawnMe, tick, World, MAPS, THREE, openWeapons, drawWeapons, show, fire, pull, swap, ready, marks, slotOf: g => GUNS[g].slot, stats, emit, lock, leave, PLAYER, flagHome, hitBeast } });
+if (location.hostname === 'localhost') Object.assign(globalThis, { dev: { post, vcam, frame: dt => { camera(dt); viewmodel(dt); draw(dt); }, makeGun, Body, viewArms, menuEnv, get G() { return G; }, W, S, cam, R, scam, keys, mouse, enter, spawnMe, tick, World, MAPS, THREE, openWeapons, drawWeapons, show, fire, pull, swap, ready, marks, slotOf: g => GUNS[g].slot, stats, emit, lock, leave, PLAYER, down, flagHome, hitBeast } });
