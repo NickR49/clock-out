@@ -12,6 +12,7 @@ const css = await read('style.css');
 let html = await read('index.html');
 const swap = (a, b) => { if (!html.includes(a)) throw new Error('index.html no longer contains ' + a); html = html.replace(a, () => b); };
 swap('<link rel="stylesheet" href="style.css">', `<style>${css}</style>`);
+for (const [f, type] of [['icon-32.png', 'image/png'], ['icon.svg', 'image/svg+xml'], ['icon-180.png', 'image/png']]) swap(`href="img/${f}"`, `href="data:${type};base64,${(await readFile('img/' + f)).toString('base64')}"`);
 html = html.replace(/<script type="importmap">.*?<\/script>\n/, '');
 swap('<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js"></script>', `<script>${safe(peer)}</script>\n<script>window.MAP_ART=${JSON.stringify(art)};window.ASSETS=${JSON.stringify(assets)}</script>`);
 swap('<script type="module" src="js/main.js"></script>', `<script type="module">${safe(js)}</script>`);
