@@ -142,6 +142,7 @@ def probes(G, ob, charts, lm, sun, sky_img, box, step=(1.4, 1.1, 1.4), n=72):
     DB = [Vector((d[0], -d[2], d[1])) for d in D]
     out, ok = np.zeros((*dim, 4, 3)), np.ones(dim, bool)
     big = np.array([len(p) == 4 for p in polys])
+    thin = np.concatenate([[c['mat'][0] == 'leaf'] * len(c['F']) for c in charts])   # leaves are seen from both sides
     S = None
     if sun:
         sd = np.array(sun['dir']) / np.linalg.norm(sun['dir'])
@@ -162,7 +163,7 @@ def probes(G, ob, charts, lm, sun, sky_img, box, step=(1.4, 1.1, 1.4), n=72):
                             v = .5 - math.asin(d[1]) / PI
                             L[i] = sky_img[min(sky_img.shape[0] - 1, int(v * sky_img.shape[0])), int(u * sky_img.shape[1]) % sky_img.shape[1]]
                         continue
-                    if nm[f] @ DB[i] > 0:
+                    if nm[f] @ DB[i] > 0 and not thin[f]:
                         back += 1
                         continue
                     if big[f]:   # find the light map texel by bilinear-ish weights of the corners
@@ -249,7 +250,10 @@ def pack_groups(w, items, cell=21.0):
                 UV[k:k + n] -= np.floor(UV[k:k + n].min(0))
             h = c['mat'][1]
             rgb = [int(h[i:i + 2], 16) for i in (1, 3, 5)]
-            C.append(np.tile(np.array(rgb + [min(255, round(c['mat'][2] * 16)) if s == 'glow' else 255], 'u1'), (n, 1)))
+            if 'col' in c:
+                C.append(np.concatenate([np.clip(c['col'] * 255 + .5, 0, 255), np.full((n, 1), 255)], 1).astype('u1'))
+            else:
+                C.append(np.tile(np.array(rgb + [min(255, round(c['mat'][2] * 16)) if s == 'glow' else 255], 'u1'), (n, 1)))
             for f in c['F']:
                 for j in range(1, len(f) - 1):
                     I.append((f[0] + o, f[j] + o, f[j + 1] + o))
@@ -311,7 +315,7 @@ def run(G, name, mod, lay, k, size, samples):
     Image.fromarray(enc).save(out / f'{name}.webp', quality=93, method=5)
     sky = None
     if sun:
-        s = np.asarray(Image.open(G.TEX / 'sky.webp').convert('RGB').resize((256, 128)), 'float32') / 255
+        s = np.asarray(Image.open(G.TEX / getattr(mod, 'SKYTEX', 'sky.webp')).convert('RGB').resize((256, 128)), 'float32') / 255
         sky = np.where(s <= .04045, s / 12.92, ((s + .055) / 1.055) ** 2.4) * mod.SKY
     w = Writer()
     lo, step, dim, sh = probes(G, ob, charts, lm, sun, sky, mod.BOX)

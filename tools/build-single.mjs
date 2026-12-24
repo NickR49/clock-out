@@ -5,7 +5,7 @@ import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 const read = f => readFile(f, 'utf8'), safe = s => s.replace(/<\/script/gi, '<\\/script');
 const js = (await build({ entryPoints: ['js/main.js'], bundle: true, minify: true, format: 'esm', write: false, charset: 'utf8' })).outputFiles[0].text;
 const peer = await read('node_modules/peerjs/dist/peerjs.min.js'), art = {};
-for (const id of ['factory', 'metro', 'facility']) art[id] = 'data:image/jpeg;base64,' + (await readFile(`img/${id}.jpg`)).toString('base64');
+for (const id of ['factory', 'metro', 'facility', 'jungle']) art[id] = 'data:image/jpeg;base64,' + (await readFile(`img/${id}.jpg`)).toString('base64');
 const TYPES = { webp: 'image/webp', gz: 'application/gzip' }, assets = {}; // js/pbr.js looks here before it asks the network
 for (const f of await readdir('assets', { recursive: true })) { const type = TYPES[f.split('.').pop()]; if (type) assets[f.replaceAll('\\', '/')] = `data:${type};base64,` + (await readFile('assets/' + f)).toString('base64'); }
 const css = await read('style.css');

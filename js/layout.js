@@ -1,4 +1,4 @@
-// The three maps as plain data: where every box, pipe and pickup stands. The game uses it for collision and
+// The maps as plain data: where every box, pipe and pickup stands. The game uses it for collision and
 // navigation, and art/build_map.py reads the same list to model, light and bake what you see.
 import { TEAMS } from './data.js';
 const surface = (k, c = 0xffffff, size = 4) => ({ k, c, size });
@@ -8,6 +8,7 @@ export const MAPS = {
   factory: { name: 'Factory', line: 'Foundry floor with long catwalks', build: factory },
   metro: { name: 'Metro', line: 'Station platforms with live trains', build: metro },
   facility: { name: 'Underground facility', line: 'Reactor hall and coolant canals', build: facility },
+  jungle: { name: 'Jungle', line: 'Caves, vines and hungry wildlife', build: jungle },
 };
 
 /* ---------- builder: maps are lists of boxes, mirrored through the centre so both sides are fair ---------- */
@@ -194,3 +195,62 @@ function facility() {
     sun: { dir: [-.35, 1, .3], color: 0xe6fff4, power: 1.35 }, sky: [0x10181a, 0x10181a], hemi: [0xd6ebe4, 0x55605c, 1.6], fog: [0x2c3a3a, 40, 120] };
 }
 
+/** Cuts holes out of a rectangle and returns the rectangles that are left. All are [x0, x1, z0, z1]. */
+function carve([x0, x1, z0, z1], holes) {
+  const cut = (a, b, k) => [...new Set([a, b, ...holes.flatMap(h => [h[k], h[k + 1]]).filter(v => v > a && v < b)])].sort((p, q) => p - q), X = cut(x0, x1, 0), out = [];
+  let open = [];
+  for (let i = 0; i + 1 < X.length; i++) {
+    const m = (X[i] + X[i + 1]) / 2, Z = cut(z0, z1, 2), runs = [];
+    for (let j = 0; j + 1 < Z.length; j++) { const c = (Z[j] + Z[j + 1]) / 2; if (holes.some(h => m > h[0] && m < h[1] && c > h[2] && c < h[3])) continue; const l = runs[runs.length - 1]; if (l && l[1] === Z[j]) l[1] = Z[j + 1]; else runs.push([Z[j], Z[j + 1]]); }
+    open = runs.map(([a, b]) => { const o = open.find(o => o[2] === a && o[3] === b && o[1] === X[i]); if (o) { o[1] = X[i + 1]; return o; } const n = [X[i], X[i + 1], a, b]; out.push(n); return n; });
+  }
+  return out;
+}
+
+function jungle() {
+  const b = new Builder();
+  const soil = surface('soil', 0xffffff, 4), rock = surface('rock', 0xffffff, 4), stone = surface('stone', 0xb9b59f, 3), wood = surface('planks', 0x9c6b3d, 2), bark = surface('bark', 0xffffff, 2), bamboo = surface('bamboo', 0xc2a25a, 2), rope = surface('rope', 0xb89a62, 1),
+    trims = [surface('plain', 0xb8432f, 4), surface('plain', 0x3d73ad, 4)];
+  const slab = (list, y, h, mat) => { for (const [a, c, d, e] of list) b.box((a + c) / 2, y, (d + e) / 2, c - a, h, e - d, mat); };
+  const PIT = 1.35, pits = [[14.5, -5], [24.5, -14], [7.5, 12.5]].flatMap(([x, z]) => [[x, z], [-x, -z]]), river = [[6, 10, -25, -2.5], [-10, 10, -2.5, 2.5], [-10, -6, 2.5, 25]];
+  const climbs = [], beasts = [], vine = (x, z, y0, y1, dx, dz) => climbs.push({ x: x * b.flip, z: z * b.flip, y0, y1, dx: dx * b.flip, dz: dz * b.flip });
+  slab(carve([-42, 42, -25, 25], [...river, ...pits.map(([x, z]) => [x - PIT, x + PIT, z - PIT, z + PIT])]), -3.6, 3.6, soil);
+  slab(river, -3.6, 2.3, soil); // the bed lies 1.3 m down, so you can jump out anywhere
+  pits.forEach(([x, z], i) => { b.box(x, -3.6, z, PIT * 2, .4, PIT * 2, soil); b.box(x, -.12, z, PIT * 2, .12, PIT * 2, soil, { clip: true }); b.boxes[b.boxes.length - 1].trap = i; b.boxes[b.boxes.length - 2].deadly = true; });
+  // the temple floor spans the river at the point
+  b.box(0, -1.3, 0, 9, 1.65, 9, stone);
+  b.both(t => {
+    const trim = trims[t];
+    b.box(41.5, 0, 0, 1, 16, 52, rock, { clip: true }); b.box(0, 0, 24.5, 84, 16, 1, rock, { clip: true });
+    b.box(42.5, 0, 0, 3, 8, 56, rock, { ghost: true }); b.box(0, 0, 25.9, 88, 8, 3, rock, { ghost: true });
+    // base: a palisade of logs under a leaf roof
+    b.spawn(t, 33, 0, wood, trim); b.box(36.8, 0, 9.05, 8, 4.4, .5, wood); b.box(36.8, 0, -9.05, 8, 4.4, .5, wood); b.box(36.8, 4.4, 0, 8.4, .3, 18.8, bamboo);
+    b.box(37.2, 0, 17.2, 8.4, 6.6, 15.8, rock); b.box(37.2, 0, -17.2, 8.4, 6.6, 15.8, rock);
+    // cave hill: one long tunnel, a side entrance, a chamber and a shaft to the top
+    const hill = [13, 30, 9.6, 25], tunnels = [[13, 30, 15, 18], [20, 23, 9.6, 15], [17.6, 25.4, 13.6, 20.6]], shaft = [20.2, 22.8, 18, 20.6];
+    slab(carve(hill, tunnels), 0, 5, rock); slab(carve([13, 30, 9.6, 25], [shaft]), 3, 2, rock);
+    vine(21.5, 20.2, 0, 5, 0, 1); vine(30.42, 12.4, 0, 5, -1, 0); b.box(16.4, 5, 12.4, 1.8, 1.3, 1.5, rock); b.box(26.5, 5, 20.5, 2.2, 1.5, 1.8, rock);
+    b.box(18.4, 0, 19.6, 1.4, 1.2, 1.4, rock); b.box(24.4, 0, 14.4, 1.4, 1.5, 1.2, rock);
+    // great trees with a walkway between two of them
+    const tree = (x, z, r, deck) => {
+      b.tube(x, 7, z, r, 14, bark, 'y', true); if (!deck) return;
+      b.box(x, 4.2, z, 5, .25, 5, wood);
+    };
+    tree(18, -10, .8, true); tree(18, -19, .8, true); tree(27.5, -17.5, 1); tree(12.4, -21.6, .7); tree(25.5, 6.4, .8); tree(2.6, 18.6, .9); tree(29, -6.8, .65);
+    b.box(18, 4.25, -14.5, 1.6, .2, 4, bamboo);
+    vine(20.94, -10, 0, 4.45, -1, 0); vine(15.06, -19, 0, 4.45, 1, 0);
+    // ways over the river
+    b.box(7.6, .06, 0, 6.4, .2, 1.8, bamboo); b.box(8, -.2, -13, 5.6, .5, 1, bark); b.box(7, -1.3, -20, 1.3, 1.25, 1.4, rock); b.box(9, -1.3, -19.7, 1.3, 1.25, 1.4, rock);
+    for (const [x, z] of [[9.5, -8], [6.5, -16.5], [6.5, -6]]) b.box(x, -1.3, z, 1, .65, 2, rock);
+    // cover
+    for (const [x, z, w, h, d] of [[13.6, 4.4, 2.2, 1.6, 1.8], [21, -3.2, 2.6, 1.9, 2], [28.6, -1.6, 2, 1.3, 2.4], [12.4, -15.6, 1.7, 1.3, 1.7], [9, 19.5, 2.4, 1.8, 2.2], [23, -21.5, 2.4, 1.7, 2]]) b.box(x, 0, z, w, h, d, rock);
+    b.box(21.4, 0, 3.4, 4.6, .95, .95, bark); b.box(24, 0, -9.4, .95, .95, 4, bark);
+    b.box(3, 0, 8.8, 3.6, 1.4, .7, stone); b.box(-2.4, 0, 12.4, .9, 2.8, .9, stone); b.box(-2.4, 0, 9, .9, 1.1, .9, stone); b.box(10.6, 0, 6.4, .9, 2.3, .9, stone);
+    b.box(3.3, .35, -3.3, .9, 2.6, .9, stone); b.box(3.3, .35, 3.3, .9, .9, .9, stone); b.box(0, .35, 3.6, 2.4, .85, .6, stone);
+    b.pack('health', 21.5, 0, 11.6); b.pack('ammo', 18, 4.45, -8.2); b.pack('ammo', 28.8, 0, -11.5); b.pack('health', 5.4, 0, 15.8); b.pack('ammo', 15, 0, 16.5);
+    // wildlife: [kind, home x, z, how far it roams]
+    beasts.push(['croc', 8 * b.flip, -14 * b.flip, 5], ['croc', 8 * b.flip, -5 * b.flip, 7], ['snake', 23.6 * b.flip, 18.6 * b.flip, 4.5], ['snake', 22.4 * b.flip, -16.8 * b.flip, 5]);
+  });
+  return { b, spawn: { x: 37.4, y: 0, line: 33 }, point: { x: 0, y: .35, z: 0 }, pits, pit: PIT, river, climbs, beasts, water: river.map(([a, c, d, e]) => [(a + c) / 2, (d + e) / 2, c - a, e - d]), level: -.32, bounds: [40.4, 24],
+    sun: { dir: [.5, 1, -.42], color: 0xfff0cc, power: 3 }, outdoor: true };
+}

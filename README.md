@@ -1,11 +1,13 @@
 # Clock Out
 
-A cartoon first person team shooter that runs in the browser. Two teams, Rust and Cobalt, fight over a factory, a metro station and an underground facility.
+A cartoon first person team shooter that runs in the browser. Two teams, Rust and Cobalt, fight over a factory, a metro station, an underground facility and a jungle.
 
 - **Modes:** team deathmatch, king of the hill, capture the flag
 - **Online:** one player hosts and shares a five character code. Up to 6v6, with bots filling empty places
 - **Weapons:** nine guns modelled on real ones, each with attachments its real counterpart takes. You pick a primary and secondary before the match and again every time you are knocked out
+- **Melee:** a machete or a pipe wrench, on every map, next to your two guns
 - **Grenades:** frag, smoke or stun, two per life. Hold G to aim, let go to throw, right click to put it away. Ammo boxes refill them
+- **The jungle fights back:** crocodiles patrol the river, anacondas rest in the caves and by the great trees, and leaf mats hide pits full of spikes. They harm both teams, and the animals can be shot. Hold W at a vine to climb it
 
 ## Play it
 
@@ -20,11 +22,12 @@ The game needs a keyboard, a mouse and WebGL 2. Controls are listed under Settin
 | File | What is in it |
 | --- | --- |
 | `js/data.js` | Weapons, attachments, modes and player numbers. Balance the game here |
-| `js/layout.js` | The three maps as plain boxes: what you can stand on and what stops a bullet |
+| `js/layout.js` | The four maps as plain boxes: what you can stand on and what stops a bullet |
 | `js/world.js` | Collision and bot navigation |
 | `js/stage.js`, `js/pbr.js`, `js/post.js` | How a map is lit and drawn: baked light, reflections, shadows, glow and colour |
 | `js/guns.js`, `js/people.js`, `js/models.js` | Weapons, characters, and pickups |
 | `js/main.js` | Match flow, movement, shooting, bots, rules, menus and HUD |
+| `js/wildlife.js` | Crocodiles and anacondas |
 | `js/net.js` | PeerJS hosting and joining |
 | `js/fx.js`, `js/audio.js` | Effects and synthesised sound |
 | `assets/` | Textures, map meshes, light maps and characters |

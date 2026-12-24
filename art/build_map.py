@@ -112,6 +112,13 @@ def material(key, bake):
         else:
             b.inputs['Roughness'].default_value = 1
             b.inputs['Specular IOR Level'].default_value = 0
+            if key[0] == 'leaf':   # half the light passes through a leaf
+                tr, mx, out = t.nodes.new('ShaderNodeBsdfTransparent'), t.nodes.new('ShaderNodeMixShader'), next(n for n in t.nodes if n.type == 'OUTPUT_MATERIAL')
+                tr.inputs[0].default_value = (.8, 1, .55, 1)
+                mx.inputs[0].default_value = .5
+                t.links.new(b.outputs[0], mx.inputs[1])
+                t.links.new(tr.outputs[0], mx.inputs[2])
+                t.links.new(mx.outputs[0], out.inputs[0])
     else:  # posters and signs share one sheet
         n = t.nodes.new('ShaderNodeTexImage')
         n.image = bpy.data.images.load(str(TEX / 'signs_c.webp'), check_existing=True)
@@ -132,6 +139,9 @@ def cull(charts, box):
     tree = BVHTree.FromPolygons(V, P)
     r, lo, hi, keep = np.random.default_rng(1), np.array(box[0]), np.array(box[1]), []
     for c in charts:
+        if c.get('keep'):
+            keep.append(c)
+            continue
         n = c['N'].mean(0)
         out = any((n[a] > .7 and c['V'][:, a].min() > hi[a] + .35) or (n[a] < -.7 and c['V'][:, a].max() < lo[a] - .35) for a in (0, 2))
         if out:
@@ -195,7 +205,11 @@ def lightmap_uv(charts, size):
 
 
 def make_mesh(name, charts, bake=False):
+    if len({c['mat'] for c in charts}) > 300:   # thousands of slightly different greens: light bounces off a few of them just as well
+        step = lambda h: '#' + ''.join('%02x' % min(255, round(int(h[i:i + 2], 16) / 36) * 36) for i in (1, 3, 5))  # noqa: E731
+        charts = [c if c['mat'][0] == 'glow' else dict(c, mat=(c['mat'][0], step(c['mat'][1]))) for c in charts]
     keys = sorted({c['mat'] for c in charts}, key=str)
+    where = {k: i for i, k in enumerate(keys)}
     V = np.concatenate([c['V'] for c in charts])
     N = np.concatenate([c['N'] for c in charts])
     UV = np.concatenate([c['uv'] / TILE.get(c['mat'][0], 1) for c in charts])
@@ -203,7 +217,7 @@ def make_mesh(name, charts, bake=False):
     F, M, o = [], [], 0
     for c in charts:
         F += [[i + o for i in f] for f in c['F']]
-        M += [keys.index(c['mat'])] * len(c['F'])
+        M += [where[c['mat']]] * len(c['F'])
         o += len(c['V'])
     B = lambda a: np.stack([a[:, 0], -a[:, 2], a[:, 1]], -1)  # noqa: E731
     me = bpy.data.meshes.new(name)

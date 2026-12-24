@@ -11,6 +11,7 @@ from scipy.spatial import cKDTree
 
 N = 1024
 OUT = Path(__file__).resolve().parent.parent / 'assets' / 'tex'
+WILD = {'soil', 'rock', 'bark', 'leaf', 'stone', 'bamboo', 'rope'}   # rough stuff that hides compression
 Y, X = np.mgrid[0:N, 0:N] / N
 
 
@@ -97,7 +98,7 @@ def save(name, color, height, rough, metal=0.0, depth=1.0, ao_r=12, size_m=2.0):
         g = color.mean(-1, keepdims=True)
         color = np.clip(g + (color - g) * keep, 0, 1) ** .92
     OUT.mkdir(parents=True, exist_ok=True)
-    for part, a, q in (('c', color, 88), ('n', n * .5 + .5, 90), ('r', orm, 84)):
+    for part, a, q in (('c', color, 88), ('n', n * .5 + .5, 80 if name in WILD else 90), ('r', orm, 72 if name in WILD else 84)):
         Image.fromarray((np.clip(a, 0, 1) * 255 + .5).astype('uint8')).save(OUT / f'{name}_{part}.webp', quality=q, method=5)
     print(name)
 
@@ -302,7 +303,108 @@ def cloth():
     save('cloth', c, w * .12 + f * .5, .84 + f * .1, 0, .2, size_m=1)
 
 
+def moss(seed, amount):
+    a, b = fbm(seed, 2, 14, 1.3), fbm(seed + 1, 30, 420, .6)
+    m = ss(.62 - amount * .3, .72 - amount * .3, a * .75 + b * .25)
+    c = mix(np.ones((N, N, 3)) * rgb('#3d5228'), rgb('#78893f'), ss(.3, .75, b)) * (.75 + fbm(seed + 2, 60, 500, .3)[..., None] * .5)
+    return m, c, b
+
+
+def soil():
+    """Damp forest floor: dark earth, pebbles and a scatter of fallen leaves."""
+    from PIL import ImageDraw
+    f, g, h = fbm(401, 4, 160, 1.0), fbm(402, 2, 12, 1.3), fbm(403, 40, 500, .4)
+    c = mix(paint(rgb('#5e4a36'), 404, .03, .2), paint(rgb('#7c674c'), 406, .03, .2), ss(.35, .7, g)) * (.7 + f * .35 + h * .25)[..., None]
+    m, mc, mb = moss(410, .42)
+    c, z = mix(c, mc, m * .85), f * .35 + h * .2 + m * mb * .25
+    r = rnd(415)
+    pal = [rgb(q) for q in ('#8f5a2a', '#a9792f', '#6e4a26', '#7c7a30', '#54692a', '#b08a45')]
+    for k in range(3):
+        lay, hue = Image.new('L', (N, N)), Image.new('L', (N, N))
+        d, e = ImageDraw.Draw(lay), ImageDraw.Draw(hue)
+        for _ in range(85):
+            x, y, a, l = r.random() * N, r.random() * N, r.random() * 6.3, 16 + r.random() * 22
+            w, col = l * (.26 + r.random() * .14), int(r.integers(1, 7))
+            t = np.linspace(-1, 1, 9)
+            edge = np.concatenate([np.stack([t * l, (1 - t * t) * w], -1), np.stack([-t * l, -(1 - t * t) * w], -1)])
+            q = edge @ np.array([[np.cos(a), np.sin(a)], [-np.sin(a), np.cos(a)]])
+            for ox in (-N, 0, N):
+                for oy in (-N, 0, N):
+                    p = [(x + ox + i, y + oy + j) for i, j in q]
+                    d.polygon(p, fill=255)
+                    e.polygon(p, fill=col)
+        A, H = np.asarray(lay) / 255., np.asarray(hue)
+        A = blur(A, .8)
+        lc = np.array([rgb('#000000')] + pal)[H] * (.7 + h * .5)[..., None]
+        c = mix(c * (1 - np.clip(blur(A, 5) - A, 0, 1) * .5)[..., None], lc, ss(.4, .7, A))
+        z = np.where(A > .5, .55 + k * .12 + A * .1, z)
+    save('soil', c, z, .82 + f * .14 - m * .05, 0, 3)
+
+
+def rock():
+    f, g, h = fbm(421, 3, 200, 1.05), fbm(422, 2, 9, 1.3), fbm(423, 50, 500, .3)
+    lay = fbm(424, 2, 60, 1.2, (3.2, .8))
+    d1, d2, i = cells(425, 60)
+    crack = ss(.014, 0, d2 - d1 + (f - .5) * .03) * ss(.4, .6, g)
+    c = mix(paint(rgb('#77736a'), 426, .03, .2), paint(rgb('#9c9482'), 428, .03, .16), ss(.35, .65, lay)) * (.72 + f * .3 + h * .16)[..., None]
+    c *= (1 - crack * .5)[..., None] * (.9 + rnd(429).random(60)[i] * .2)[..., None]
+    m, mc, mb = moss(430, .3)
+    m = m * (1 - crack * .3)
+    save('rock', mix(c, mc, m * .9), f * .6 + lay * .5 - crack * .45 + m * mb * .3, .74 + f * .2 + m * .1, 0, 6, size_m=3)
+
+
+def bark():
+    a, b, g = fbm(441, 3, 60, 1.2, (5, 1)), fbm(442, 12, 400, .6, (6, 1)), fbm(443, 2, 9, 1.3)
+    rid = ss(.36, .6, np.abs(a - .5) * 3 + b * .25)
+    c = mix(np.ones((N, N, 3)) * rgb('#4a3826'), rgb('#94795a'), rid) * (.72 + b * .5)[..., None]
+    m, mc, mb = moss(445, .33)
+    save('bark', mix(c, mc, m * .85), rid + b * .2 + m * .2, .8 + b * .15, 0, 4)
+
+
+def leaf():
+    """One leaf across the tile: u runs side to side, v from stalk to tip."""
+    u = np.abs(X - .5) * 2
+    ribs = ss(.16, .03, np.abs(((Y * 9 + u * 2.2) % 1) - .5))
+    mid = ss(.07, .02, u)
+    f, h = fbm(451, 3, 60, 1.1), fbm(452, 40, 500, .4)
+    c = mix(np.ones((N, N, 3)) * rgb('#b9c98f'), rgb('#d9e2ac'), np.clip(ribs * .5 + mid, 0, 1)) * (.76 + f * .22 + h * .12 - u * .12)[..., None]
+    save('leaf', c, 1 - ribs * .35 - mid * .5 + f * .1, .42 + f * .2 + h * .1, 0, .9, size_m=1)
+
+
+def stone():
+    """Old carved blocks, worn round and gone green."""
+    m, r, lu, lv, e = grid(3, 6, .5, .05, 461, .05)
+    f, h, g = fbm(462, 4, 180, 1.0), fbm(463, 40, 500, .3), fbm(464, 2, 10, 1.3)
+    worn = np.clip(m * 1.15 - ss(.55, .8, f) * .3 * (e < .2), 0, 1)
+    c = paint(rgb('#cfc6ae'), 465, .03, .14) * (.7 + r * .2 + f * .22 + h * .1)[..., None]
+    c = mix(rgb('#4a4636') * np.ones((N, N, 3)), c, ss(.1, .5, worn))
+    q, mc, mb = moss(466, .3)
+    q = np.clip(q + ss(.5, .1, worn) * .5 * ss(.4, .6, g), 0, 1)
+    save('stone', mix(c, mc, q * .85), worn + f * .22 + q * mb * .15 + r * .1, .72 + f * .2, 0, 3)
+
+
+def bamboo():
+    n = 10
+    col, u = np.floor(X * n).astype(int), X * n % 1
+    r, off = rnd(471).random(n), rnd(472).random(n)
+    v = (Y * 3 + off[col]) % 1
+    node = ss(.03, .008, np.abs(v - .5))
+    f, b = fbm(473, 4, 90, 1.1), fbm(474, 20, 480, .4, (.05, 1))
+    rnd_ = np.sqrt(np.clip(1 - (u * 2 - 1) ** 2, 0, 1))
+    c = mix(np.ones((N, N, 3)) * rgb('#b9a262'), rgb('#e6d596'), r[col]) * (.62 + b * .25 + f * .2)[..., None] * (.4 + .6 * rnd_ ** .6)[..., None]
+    c = mix(c, c * .5, node * .8)
+    save('bamboo', c, rnd_ + node * .15 + b * .03, .42 + b * .2, 0, 3)
+
+
+def rope():
+    s = (X * 6 + Y * 12) % 1
+    f, h = fbm(481, 4, 200, 1.0), fbm(482, 60, 500, .3)
+    d = np.sqrt(np.clip(1 - (s * 2 - 1) ** 2, 0, 1))
+    save('rope', mix(np.ones((N, N, 3)) * rgb('#5f4a2c'), rgb('#cdb27a'), d) * (.7 + h * .3 + f * .2)[..., None], d + h * .15, .9, 0, 1.2, size_m=1)
+
+
 ALL = {
+    'soil': soil, 'rock': rock, 'bark': bark, 'leaf': leaf, 'stone': stone, 'bamboo': bamboo, 'rope': rope,
     'brick': brick, 'floor': lambda: concrete('floor', '#8d877e', True, 200, True), 'concrete': lambda: concrete('concrete', '#8c8c88', False, 220, False),
     'clean': clean, 'panel': lambda: painted('panel', '#d2d2ce', 2, 240, .55), 'enamel': lambda: painted('enamel', '#d6d6d2', 0, 260, .35),
     'rust': rust, 'steel': steel, 'planks': lambda: planks('planks', '#9c7450', 8, 280), 'subway': subway, 'terrazzo': terrazzo, 'labtile': labtile,

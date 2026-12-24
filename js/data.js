@@ -82,7 +82,8 @@ export const GUNS = {
     optic: O('iron', 'mini'), muzzle: Z('none', 'comp'),
     barrel: { std: ['4 inch barrel', 'Service length', {}, 1], short: ['2.5 inch barrel', 'Snub nose', { raise: .75, move: 1.04, range: .7, hip: 1.2 }, .6], long: ['8 inch barrel', 'Hunter length', { range: 1.6, dmg: 1.08, raise: 1.25 }, 1.8] },
     mag: { std: ['Loose rounds', 'One careful hand', { mag: 6 }, 'cyl'], quick: ['Speedloader', 'All six at once', { mag: 6, reload: .65 }, 'cyl'] } } },
-  wrench: { slot: 3, name: 'Pipe wrench', from: 'a plumber', kind: 'Melee', dmg: 75, rpm: 80, mag: 0, reload: 0, spread: 0, ads: 0, recoil: 0, range: 2.5, melee: true, snd: 1, parts: {} },
+  machete: { slot: 3, name: 'Machete', from: 'Latin American bush machete', kind: 'Melee', about: 'Quick, light on your feet and good for a second swing before they turn round.', dmg: 55, rpm: 115, mag: 0, reload: 0, spread: 0, ads: 0, recoil: 0, range: 2.4, move: 1.06, melee: true, snd: 1, parts: {} },
+  wrench: { slot: 3, name: 'Pipe wrench', from: 'heavy steel plumbing wrench', kind: 'Melee', about: 'Slow and heavy. Two good hits will put anyone down.', dmg: 75, rpm: 80, mag: 0, reload: 0, spread: 0, ads: 0, recoil: 0, range: 2.5, melee: true, snd: 1, parts: {} },
 };
 export const PART_NAMES = { optic: 'Optic', muzzle: 'Muzzle', barrel: 'Barrel', mag: 'Magazine', grip: 'Grip and stock', ammo: 'Shells', trigger: 'Trigger' };
 export const SKINS = { stock: 'Factory', team: 'Team paint', hazard: 'Hazard', camo: 'Woodland', arctic: 'Arctic', tiger: 'Tiger', carbon: 'Carbon', gold: 'Gold plate' };

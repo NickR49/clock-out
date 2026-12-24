@@ -44,6 +44,12 @@ export const sfx = {
     burst(5200 * k, .7, .07, .7, pos); burst(1100 * k, .7, .22 / Math.sqrt(k), .8, pos); tone(170 * k, 45, .12, .8, pos);
   },
   swing: pos => burst(900, 2, .18, .3, pos, 'bandpass', 300),
+  slash: pos => { burst(2600, 3, .16, .4, pos, 'bandpass', 700); burst(5200, 5, .1, .16, pos, 'bandpass', 2500, .02); },
+  splash: pos => { burst(1500, .7, .45, .55, pos, 'lowpass', 260); burst(3600, .8, .3, .25, pos, 'bandpass', 1500, .06); },
+  snap: pos => { for (let i = 0; i < 5; i++) burst(1900 - i * 180, 4, .05, .8, pos, 'bandpass', 700, i * .035 + Math.random() * .02); burst(700, .7, .4, .6, pos, 'lowpass', 120, .1); },
+  rustle: pos => burst(2600, .7, .16, .12, pos, 'bandpass', 1700),
+  croc: pos => { tone(74, 46, .5, 1.1, pos, 'sawtooth'); burst(420, 1.2, .45, .8, pos, 'lowpass', 120); burst(1800, 3, .05, 1, pos, 'bandpass', 700, .27); burst(1500, .7, .4, .5, pos, 'lowpass', 300, .1); },
+  snake: pos => { burst(5600, 1.4, .5, .5, pos, 'bandpass', 3600); burst(900, 2, .1, .5, pos, 'bandpass', 300, .33); },
   clank: pos => { tone(620, 540, .25, .3, pos, 'triangle'); burst(2500, 1, .08, .5, pos); },
   dry: () => tone(1500, 900, .04, .15, null, 'square'),
   click: (d = 0) => { burst(3000, 3, .05, .35, null, 'bandpass', 2000, d); },

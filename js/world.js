@@ -15,7 +15,7 @@ export class World {
   inSpawn(team, p) { const s = TEAMS[team].side; return p.x * s > this.def.spawn.line && Math.abs(p.z) < 9.1; }
   spawnPoint(team) { const s = TEAMS[team].side, d = this.def.spawn; return { x: (d.x + (Math.random() - .5) * 1.6) * s, y: d.y + .02, z: (Math.random() < .5 ? -1 : 1) * (3.4 + Math.random() * 3.6), yaw: s > 0 ? Math.PI / 2 : -Math.PI / 2 }; }
 
-  solid(b, team) { return b.team === undefined || b.team !== team; }
+  solid(b, team) { return !b.open && (b.team === undefined || b.team !== team); }
   hit(x, y, z, r, h, team) {
     for (const b of this.boxes) if (x + r > b.x0 && x - r < b.x1 && z + r > b.z0 && z - r < b.z1 && y + h > b.y0 && y < b.y1 && this.solid(b, team)) return b;
     return null;
@@ -46,7 +46,7 @@ export class World {
   ray(o, d, max, team) {
     let best = max, n = null;
     for (const b of this.boxes) {
-      if (b.team !== undefined && b.team === team) continue;
+      if (b.open || (b.team !== undefined && b.team === team)) continue;
       let t0 = 0, t1 = best, ax = -1;
       for (let i = 0; i < 3; i++) {
         const k = 'xyz'[i], O = o[k], D = d[k], lo = b[k + '0'], hi = b[k + '1'];
@@ -58,6 +58,12 @@ export class World {
     }
     return { t: best, n };
   }
+  /* what the jungle adds: water, vines and covered pits. Other maps have none of these. */
+  inRiver(x, z, pad = 0) { return !!this.def.river?.some(([a, b, c, d]) => x > a - pad && x < b + pad && z > c - pad && z < d + pad); }
+  inWater(p) { return p.y < this.def.level - .12 && this.inRiver(p.x, p.z); }
+  /** number of the pit whose mouth is under this spot, counting from one, or 0 */
+  overPit(x, z, pad = 0) { const h = this.def.pit + pad; return (this.def.pits?.findIndex(([a, b]) => Math.abs(x - a) < h && Math.abs(z - b) < h) ?? -1) + 1; }
+  climbAt(p, r = .8) { return this.def.climbs?.find(c => Math.hypot(p.x - c.x, p.z - c.z) < r && p.y > c.y0 - .3 && p.y < c.y1 + .7); }
   clear(a, b) { const d = { x: b.x - a.x, y: b.y - a.y, z: b.z - a.z }, l = Math.hypot(d.x, d.y, d.z) || 1; d.x /= l; d.y /= l; d.z /= l; return this.ray(a, d, l).t >= l - .05; }
 
   /* bots walk a one metre grid with several floors */
@@ -66,7 +72,7 @@ export class World {
     const [bx, bz] = this.bounds, X = Math.floor(bx), Z = Math.floor(bz), cells = new Map(), nodes = [], line = this.def.spawn.line;
     for (let i = -X; i <= X; i++) for (let j = -Z; j <= Z; j++) {
       const tops = new Set(); for (const b of this.boxes) if (b.team === undefined && i >= b.x0 && i <= b.x1 && j >= b.z0 && j <= b.z1) tops.add(b.y1);
-      const list = []; for (const y of tops) if (y < 6 && !this.hitNav(i, y, j)) { const n = { x: i, y, z: j, id: nodes.length, out: [], zone: Math.abs(j) < 9.1 && Math.abs(i) > line ? (i > 0 ? 0 : 1) : -1 }; nodes.push(n); list.push(n); }
+      const list = []; for (const y of tops) if (y < 6 && !this.overPit(i, j, .35) && !this.hitNav(i, y, j)) { const n = { x: i, y, z: j, id: nodes.length, out: [], zone: Math.abs(j) < 9.1 && Math.abs(i) > line ? (i > 0 ? 0 : 1) : -1 }; nodes.push(n); list.push(n); }
       if (list.length) cells.set(i * 1000 + j, list);
     }
     for (const n of nodes) for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) {
@@ -76,9 +82,11 @@ export class World {
         if (dx && dz && (Math.abs(up) > .95 || !cells.has((n.x + dx) * 1000 + n.z) || !cells.has(n.x * 1000 + n.z + dz))) continue;
         const low = up < 0 ? m : n; if (Math.abs(up) > .95 && this.hitNav(low.x, low.y, low.z, Math.abs(up) + 1.7)) continue; // no dropping or jumping through a floor
         const y = Math.max(n.y, m.y) + .57; if (this.hit((n.x + m.x) / 2, y, (n.z + m.z) / 2, .3, 1.2, -1) && !this.gate((n.x + m.x) / 2, y, (n.z + m.z) / 2)) continue;
-        n.out.push([m, Math.hypot(dx, dz) + (up > .95 ? 4 : 0) + (up < -1 ? 1 : 0) + (m.y < -.5 ? 3 : 0)]);
+        n.out.push([m, Math.hypot(dx, dz) + (up > .95 ? 4 : 0) + (up < -1 ? 1 : 0) + (m.y < -.5 ? this.def.river ? 18 : 3 : 0)]);
       }
     }
+    this.grid = { nodes, cells };
+    for (const c of this.def.climbs || []) { const low = this.node({ x: c.x, y: c.y0, z: c.z }), top = this.node({ x: c.x + c.dx * 1.2, y: c.y1, z: c.z + c.dz * 1.2 }); if (low && top && Math.abs(top.y - c.y1) < .3 && Math.hypot(low.x - c.x, low.z - c.z) < 1.2) low.out.push([top, 7]); }
     return this.grid = { nodes, cells };
   }
   gate(x, y, z) { const b = this.hit(x, y, z, .3, 1.2, -1); return b && b.team !== undefined && !this.boxes.some(c => c.team === undefined && x + .3 > c.x0 && x - .3 < c.x1 && z + .3 > c.z0 && z - .3 < c.z1 && y + 1.2 > c.y0 && y < c.y1); }
