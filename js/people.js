@@ -17,7 +17,7 @@ function geometry(name) {
 }
 /** painted material whose marked parts take the team colour */
 export function painted(team) {
-  if (mats[team]) return mats[team]; const m = new THREE.MeshStandardMaterial({ vertexColors: true }), c = new THREE.Color(TEAMS[team].color);
+  if (mats[team]) return mats[team]; const m = new THREE.MeshStandardMaterial({ vertexColors: true }), c = new THREE.Color(TEAMS[team].color).multiplyScalar(.62);
   m.userData.u = { team: { value: c }, weave: { value: weave } }; return mats[team] = lit(m, 'live', { paint: true });
 }
 export function hand(name, team) { const m = new THREE.Mesh(geometry(name), painted(team)); m.userData.wrist = V(...data.head.meshes[name].wrist || [0, 0, 0]); return m; }
